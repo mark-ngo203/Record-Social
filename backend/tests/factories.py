@@ -51,9 +51,18 @@ def make_group(
     db: Session,
     *,
     name: str | None = None,
+    owner: User | None = None,
+    max_members: int = 5,
+    album_event_duration: str = "weekly",
 ) -> Group:
     n = _next("group")
-    group = Group(name=name or f"group{n:04d}")
+    owner = owner or make_user(db)
+    group = Group(
+        name=name or f"group{n:04d}",
+        owner_id=owner.id,
+        max_members=max_members,
+        album_event_duration=album_event_duration,
+    )
     db.add(group)
     db.flush()
     db.refresh(group)
@@ -87,11 +96,13 @@ def make_group_user(
     group: Group,
     *,
     name: str | None = None,
+    role: str = "member",
 ) -> GroupUser:
     gu = GroupUser(
         user_id=user.id,
         group_id=group.id,
         name=name or f"member_{user.id}_{group.id}",
+        role=role,
     )
     db.add(gu)
     db.flush()
