@@ -70,9 +70,8 @@ class TestGroupServiceGetGroup:
         service, repo = _make_service()
         repo.get_by_id.side_effect = NoResultFound()
 
-        with caplog.at_level(logging.WARNING, logger="group_service"):
-            with pytest.raises(GroupNotFoundError):
-                service.get_group(999)
+        with caplog.at_level(logging.WARNING, logger="group_service"), pytest.raises(GroupNotFoundError):
+            service.get_group(999)
 
         assert "Group not found" in caplog.text
 
@@ -91,3 +90,54 @@ class TestGroupServiceGetGroup:
 
         with pytest.raises(RuntimeError, match="connection lost"):
             service.get_group(1)
+
+
+class TestGroupServiceDeleteGroup:
+
+    def test_returns_true_when_deleted(self):
+        service, repo = _make_service()
+        repo.delete.return_value = True
+
+        assert service.delete_group(1) is True
+
+    def test_calls_repo_delete_with_correct_id(self):
+        service, repo = _make_service()
+        repo.delete.return_value = True
+
+        service.delete_group(12)
+
+        repo.delete.assert_called_once_with(12)
+
+    def test_raises_group_not_found_when_missing(self):
+        service, repo = _make_service()
+        repo.delete.side_effect = NoResultFound()
+
+        with pytest.raises(GroupNotFoundError) as exc:
+            service.delete_group(999)
+
+        assert exc.value.group_id == 999
+
+    def test_logs_warning_when_missing(self, caplog):
+        service, repo = _make_service()
+        repo.delete.side_effect = NoResultFound()
+
+        with caplog.at_level(logging.WARNING, logger="group_service"), pytest.raises(GroupNotFoundError):
+            service.delete_group(999)
+
+        assert "Group not found for deletion" in caplog.text
+
+    def test_logs_info_when_deleted(self, caplog):
+        service, repo = _make_service()
+        repo.delete.return_value = True
+
+        with caplog.at_level(logging.INFO, logger="group_service"):
+            service.delete_group(1)
+
+        assert "Deleted group" in caplog.text
+
+    def test_repo_exception_propagates(self):
+        service, repo = _make_service()
+        repo.delete.side_effect = RuntimeError("disk full")
+
+        with pytest.raises(RuntimeError, match="disk full"):
+            service.delete_group(1)
