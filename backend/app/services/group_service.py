@@ -2,7 +2,10 @@ import logging
 
 from sqlalchemy.exc import IntegrityError, NoResultFound
 
-from app.exceptions.group_exceptions import DuplicateGroupNameException, GroupNotFoundError
+from app.exceptions.group_exceptions import (
+    DuplicateGroupNameException,
+    GroupNotFoundError,
+)
 from app.repositories.group_repository import GroupRepository
 from app.schemas.group_dto import (
     GroupCreateRequest,
@@ -37,4 +40,13 @@ class GroupService:
             return group_response
         except NoResultFound:
             logger.warning("Group not found", extra={"group id": group_id})
+            raise GroupNotFoundError(group_id)
+
+    def delete_group(self, group_id: int) -> bool:
+        try:
+            deleted = self.repo.delete(group_id)
+            logger.info("Deleted group", extra={"group id": group_id, "deleted": deleted})
+            return deleted
+        except NoResultFound:
+            logger.warning("Group not found for deletion", extra={"group id": group_id})
             raise GroupNotFoundError(group_id)
