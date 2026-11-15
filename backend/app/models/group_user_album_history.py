@@ -17,10 +17,12 @@ class GroupUserAlbumHistory(Base):
     __table_args__ = (
         ForeignKeyConstraint(
             ["user_id", "group_id"],
-            ["group_user.user_id", "group_user.group_id"]
+            ["group_user.user_id", "group_user.group_id"],
+            ondelete="CASCADE"
         ),
         ForeignKeyConstraint(
             ["history_group_id", "album_id"],
-            ["group_album_history.group_id", "group_album_history.album_id"]
+            ["group_album_history.group_id", "group_album_history.album_id"],
+            ondelete="CASCADE"
         )
     )

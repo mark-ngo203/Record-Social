@@ -14,7 +14,7 @@ class GroupUser(Base):
     __tablename__ = "group_user"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
 
     name: Mapped[str] = mapped_column(unique=True)
     role: Mapped[str] = mapped_column(String(20))

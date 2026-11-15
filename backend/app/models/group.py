@@ -26,6 +26,6 @@ class Group(Base):
     created_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc))
     updated_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc), onupdate=dt.datetime.now(dt.timezone.utc))
 
-    members: Mapped[list["GroupUser"]] = relationship(back_populates="group", cascade="all, delete-orphan")
-    candidates: Mapped[list["CandidatePool"]] = relationship(back_populates="group")
-    history: Mapped[list["GroupAlbumHistory"]] = relationship(back_populates="group")
+    members: Mapped[list["GroupUser"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
+    candidates: Mapped[list["CandidatePool"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
+    history: Mapped[list["GroupAlbumHistory"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)

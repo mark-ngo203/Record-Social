@@ -20,10 +20,12 @@ class AlbumVote(Base):
     __table_args__ = (
         ForeignKeyConstraint(
             ["user_id", "group_id"],
-            ["group_user.user_id", "group_user.group_id"]
+            ["group_user.user_id", "group_user.group_id"],
+            ondelete="CASCADE"
         ),
         ForeignKeyConstraint(
             ["candidate_group_id", "album_id"],
-            ["candidate_pool.group_id", "candidate_pool.album_id"]
+            ["candidate_pool.group_id", "candidate_pool.album_id"],
+            ondelete="CASCADE"
         )
     )
