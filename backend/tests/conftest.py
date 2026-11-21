@@ -15,6 +15,7 @@ os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("DB_HOST", "localhost")
 os.environ.setdefault("DB_PORT", "5432")
 os.environ.setdefault("POSTGRES_DB", "test")
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-not-for-production-use")
 
 import pytest
 from unittest.mock import patch

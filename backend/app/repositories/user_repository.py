@@ -23,6 +23,9 @@ class UserRepository:
 
         return user
 
+    def get_by_username(self, username: str) -> User | None:
+        return self.db.query(User).filter(User.username == username).one_or_none()
+
     def update(self, user_id: int, user_data: UserUpdateRequest) -> User:
         db_user = self.get_by_id(user_id)
 
