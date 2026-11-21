@@ -2,6 +2,7 @@ import logging
 
 from sqlalchemy.exc import IntegrityError, NoResultFound
 
+from app.core.security import hash_password
 from app.exceptions.user_exceptions import DuplicateUsernameException, UserNotFoundError
 from app.repositories.user_repository import UserRepository
 from app.schemas.user_dto import UserCreateRequest, UserResponse, UserUpdateRequest, UserUpdateResponse
@@ -15,7 +16,9 @@ class UserService():
 
     def create_user(self, user_dto: UserCreateRequest) -> UserResponse:
         try:
-            user = self.repo.create(user_dto)
+            # Hash here so the plain password never leaves the service layer.
+            password_hash = hash_password(user_dto.password.get_secret_value())
+            user = self.repo.create(user_dto.username, password_hash)
             logger.info("Created user", extra={"user id": user.id, "username": user.username, "created at": user.created_at})
             user_response = UserResponse.model_validate(user)
 

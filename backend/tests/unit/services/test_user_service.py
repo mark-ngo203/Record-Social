@@ -9,7 +9,9 @@ import datetime as dt
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import SecretStr, ValidationError
 
+from app.core.security import verify_password
 from app.services.user_service import UserService
 from app.schemas.user_dto import (
     UserCreateRequest,
@@ -24,6 +26,7 @@ from app.schemas.user_dto import (
 # ---------------------------------------------------------------------------
 
 _NOW = dt.datetime(2024, 1, 15, 12, 0, 0, tzinfo=dt.timezone.utc)
+PASSWORD = "correct-horse-battery"
 
 
 def _mock_user(id: int = 1, username: str = "testuser") -> MagicMock:
@@ -56,7 +59,7 @@ class TestUserServiceCreateUser:
         service, repo = _make_service()
         repo.create.return_value = _mock_user(id=1, username="alice")
 
-        result = service.create_user(UserCreateRequest(username="alice"))
+        result = service.create_user(UserCreateRequest(username="alice", password=SecretStr(PASSWORD)))
 
         assert isinstance(result, UserResponse)
         assert result.id == 1
@@ -66,39 +69,56 @@ class TestUserServiceCreateUser:
         service, repo = _make_service()
         repo.create.return_value = _mock_user()
 
-        result = service.create_user(UserCreateRequest(username="alice"))
+        result = service.create_user(UserCreateRequest(username="alice", password=SecretStr(PASSWORD)))
 
         assert result.created_at == _NOW
 
-    def test_calls_repo_create_with_dto(self):
+    def test_passes_username_and_hash_to_repo_not_plain_password(self):
         service, repo = _make_service()
         repo.create.return_value = _mock_user()
-        dto = UserCreateRequest(username="alice")
 
-        service.create_user(dto)
+        service.create_user(UserCreateRequest(username="alice", password=SecretStr(PASSWORD)))
 
-        repo.create.assert_called_once_with(dto)
+        username, password_hash = repo.create.call_args.args
+        assert username == "alice"
+        assert password_hash != PASSWORD
+        assert verify_password(PASSWORD, password_hash)
+
+    def test_password_is_masked_in_repr(self):
+        dto = UserCreateRequest(username="alice", password=SecretStr(PASSWORD))
+
+        assert PASSWORD not in repr(dto)
+        assert PASSWORD not in str(dto)
 
     def test_repo_exception_propagates(self):
         service, repo = _make_service()
         repo.create.side_effect = RuntimeError("db failure")
 
         with pytest.raises(RuntimeError, match="db failure"):
-            service.create_user(UserCreateRequest(username="alice"))
+            service.create_user(UserCreateRequest(username="alice", password=SecretStr(PASSWORD)))
 
     @pytest.mark.parametrize("username", ["abcd", "a" * 20, "user_name_1"])
     def test_accepts_valid_usernames(self, username):
         service, repo = _make_service()
         repo.create.return_value = _mock_user(username=username)
 
-        result = service.create_user(UserCreateRequest(username=username))
+        result = service.create_user(UserCreateRequest(username=username, password=SecretStr(PASSWORD)))
 
         assert result.username == username
 
     @pytest.mark.parametrize("bad_username", ["ab", "a" * 21])
     def test_rejects_invalid_usernames_at_schema_level(self, bad_username):
-        with pytest.raises(Exception):
-            UserCreateRequest(username=bad_username)
+        with pytest.raises(ValidationError):
+            UserCreateRequest(username=bad_username, password=SecretStr(PASSWORD))
+
+    @pytest.mark.parametrize("bad_password", ["", "short77", "a" * 129])
+    def test_rejects_invalid_passwords_at_schema_level(self, bad_password):
+        with pytest.raises(ValidationError):
+            UserCreateRequest(username="alice", password=SecretStr(bad_password))
+
+    @pytest.mark.parametrize("password", ["a" * 8, "a" * 128])
+    def test_accepts_boundary_length_passwords(self, password):
+        UserCreateRequest(username="alice", password=SecretStr(password))
 
 
 # ---------------------------------------------------------------------------
