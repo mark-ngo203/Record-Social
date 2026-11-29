@@ -9,6 +9,8 @@ status codes.
 """
 import pytest
 
+from tests.auth_helpers import auth_headers
+
 BASE = "/api/v1/users"
 PASSWORD = "correct-horse-battery"
 
@@ -69,7 +71,7 @@ class TestCreateUpdateRetrieveWorkflow:
     def test_update_is_reflected_on_subsequent_get(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "before_update"}).json()
         test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "after_update"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "after_update"}
         )
 
         fetched = test_client.get(f"{BASE}/{created['id']}").json()
@@ -79,7 +81,7 @@ class TestCreateUpdateRetrieveWorkflow:
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "stable_id"}).json()
         original_id = created["id"]
 
-        test_client.put(f"{BASE}/{original_id}", json={"username": "stable_id_v2"})
+        test_client.put(f"{BASE}/{original_id}", headers=auth_headers(original_id), json={"username": "stable_id_v2"})
 
         fetched = test_client.get(f"{BASE}/{original_id}").json()
         assert fetched["id"] == original_id
@@ -88,7 +90,7 @@ class TestCreateUpdateRetrieveWorkflow:
         u1 = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "isolated_one"}).json()
         u2 = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "isolated_two"}).json()
 
-        test_client.put(f"{BASE}/{u1['id']}", json={"username": "isolated_one_v2"})
+        test_client.put(f"{BASE}/{u1['id']}", headers=auth_headers(u1['id']), json={"username": "isolated_one_v2"})
 
         u2_fetched = test_client.get(f"{BASE}/{u2['id']}").json()
         assert u2_fetched["username"] == "isolated_two"
@@ -97,8 +99,8 @@ class TestCreateUpdateRetrieveWorkflow:
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "seq_update"}).json()
         uid = created["id"]
 
-        test_client.put(f"{BASE}/{uid}", json={"username": "seq_updatev2"})
-        test_client.put(f"{BASE}/{uid}", json={"username": "seq_updatev3"})
+        test_client.put(f"{BASE}/{uid}", headers=auth_headers(uid), json={"username": "seq_updatev2"})
+        test_client.put(f"{BASE}/{uid}", headers=auth_headers(uid), json={"username": "seq_updatev3"})
 
         fetched = test_client.get(f"{BASE}/{uid}").json()
         assert fetched["username"] == "seq_updatev3"
@@ -106,7 +108,7 @@ class TestCreateUpdateRetrieveWorkflow:
     def test_updated_at_timestamp_is_present(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "ts_user"}).json()
         update_resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "ts_user_v2"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "ts_user_v2"}
         ).json()
 
         assert "updated_at" in update_resp
@@ -123,7 +125,7 @@ class TestCreateDeleteWorkflow:
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "delete_me"}).json()
         uid = created["id"]
 
-        del_resp = test_client.delete(f"{BASE}/{uid}")
+        del_resp = test_client.delete(f"{BASE}/{uid}", headers=auth_headers(uid))
         assert del_resp.status_code == 204
 
         get_resp = test_client.get(f"{BASE}/{uid}")
@@ -131,21 +133,21 @@ class TestCreateDeleteWorkflow:
 
     def test_delete_returns_no_body(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "no_body"}).json()
-        resp = test_client.delete(f"{BASE}/{created['id']}")
+        resp = test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
         assert resp.content == b""
 
     def test_deleting_one_user_does_not_affect_another(self, test_client):
         u1 = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "del_u1"}).json()
         u2 = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "del_u2"}).json()
 
-        test_client.delete(f"{BASE}/{u1['id']}")
+        test_client.delete(f"{BASE}/{u1['id']}", headers=auth_headers(u1['id']))
 
         assert test_client.get(f"{BASE}/{u2['id']}").status_code == 200
 
     def test_re_creating_deleted_username_succeeds(self, test_client):
         # After deletion the unique constraint on username is released.
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "reuse_name"}).json()
-        test_client.delete(f"{BASE}/{created['id']}")
+        test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
 
         resp = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "reuse_name"})
         assert resp.status_code == 201
@@ -173,7 +175,7 @@ class TestDatabaseConsistency:
 
         resp = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "db_del"}).json()
         uid = resp["id"]
-        test_client.delete(f"{BASE}/{uid}")
+        test_client.delete(f"{BASE}/{uid}", headers=auth_headers(uid))
         db_session.expire_all()
 
         user_in_db = db_session.query(User).filter_by(id=uid).first()
@@ -184,7 +186,7 @@ class TestDatabaseConsistency:
 
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "db_before"}).json()
         uid = created["id"]
-        test_client.put(f"{BASE}/{uid}", json={"username": "db_after"})
+        test_client.put(f"{BASE}/{uid}", headers=auth_headers(uid), json={"username": "db_after"})
         db_session.expire_all()
 
         user_in_db = db_session.query(User).filter_by(id=uid).first()
@@ -255,7 +257,7 @@ class TestRelationshipWorkflows:
         db_session.flush()
 
         # Delete via API
-        del_resp = test_client.delete(f"{BASE}/{uid}")
+        del_resp = test_client.delete(f"{BASE}/{uid}", headers=auth_headers(uid))
         assert del_resp.status_code == 204
         db_session.expire_all()
 

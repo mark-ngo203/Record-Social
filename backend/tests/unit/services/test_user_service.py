@@ -10,16 +10,18 @@ from unittest.mock import MagicMock
 
 import pytest
 from pydantic import SecretStr, ValidationError
+from sqlalchemy.exc import NoResultFound
 
 from app.core.security import verify_password
-from app.services.user_service import UserService
+from app.exceptions.auth_exceptions import PermissionDeniedError
+from app.exceptions.user_exceptions import UserNotFoundError
 from app.schemas.user_dto import (
     UserCreateRequest,
-    UserUpdateRequest,
     UserResponse,
+    UserUpdateRequest,
     UserUpdateResponse,
 )
-
+from app.services.user_service import UserService
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -163,7 +165,7 @@ class TestUserServiceUpdateUser:
         service, repo = _make_service()
         repo.update.return_value = _mock_user(id=3, username="charlie_v2")
 
-        result = service.update_user(3, UserUpdateRequest(username="charlie_v2"))
+        result = service.update_user(_mock_user(id=3), 3, UserUpdateRequest(username="charlie_v2"))
 
         assert isinstance(result, UserUpdateResponse)
         assert result.id == 3
@@ -173,7 +175,7 @@ class TestUserServiceUpdateUser:
         service, repo = _make_service()
         repo.update.return_value = _mock_user()
 
-        result = service.update_user(1, UserUpdateRequest(username="newname"))
+        result = service.update_user(_mock_user(id=1), 1, UserUpdateRequest(username="newname"))
 
         assert result.updated_at == _NOW
 
@@ -182,7 +184,7 @@ class TestUserServiceUpdateUser:
         repo.update.return_value = _mock_user()
         dto = UserUpdateRequest(username="newname")
 
-        service.update_user(7, dto)
+        service.update_user(_mock_user(id=7), 7, dto)
 
         repo.update.assert_called_once_with(7, dto)
 
@@ -197,19 +199,19 @@ class TestUserServiceDeleteUser:
         service, repo = _make_service()
         repo.delete.return_value = True
 
-        assert service.delete_user(1) is True
+        assert service.delete_user(_mock_user(id=1), 1) is True
 
     def test_returns_false_when_not_found(self):
         service, repo = _make_service()
         repo.delete.return_value = False
 
-        assert service.delete_user(999) is False
+        assert service.delete_user(_mock_user(id=999), 999) is False
 
     def test_calls_repo_delete_with_correct_id(self):
         service, repo = _make_service()
         repo.delete.return_value = True
 
-        service.delete_user(12)
+        service.delete_user(_mock_user(id=12), 12)
 
         repo.delete.assert_called_once_with(12)
 
@@ -218,13 +220,62 @@ class TestUserServiceDeleteUser:
         repo.delete.side_effect = RuntimeError("disk full")
 
         with pytest.raises(RuntimeError, match="disk full"):
-            service.delete_user(1)
+            service.delete_user(_mock_user(id=1), 1)
 
     @pytest.mark.parametrize("user_id,expected", [(1, True), (2, False)])
     def test_parametrized_delete_results(self, user_id, expected):
         service, repo = _make_service()
         repo.delete.return_value = expected
 
-        result = service.delete_user(user_id)
+        result = service.delete_user(_mock_user(id=user_id), user_id)
 
         assert result is expected
+
+
+# ---------------------------------------------------------------------------
+# Authorization: users may only modify their own account
+# ---------------------------------------------------------------------------
+
+class TestUserServiceAuthorization:
+
+    def test_update_other_user_raises_permission_denied(self):
+        service, repo = _make_service()
+        repo.get_by_id.return_value = _mock_user(id=7)
+
+        with pytest.raises(PermissionDeniedError):
+            service.update_user(_mock_user(id=42), 7, UserUpdateRequest(username="hacked"))
+
+        repo.update.assert_not_called()
+
+    def test_delete_other_user_raises_permission_denied(self):
+        service, repo = _make_service()
+        repo.get_by_id.return_value = _mock_user(id=7)
+
+        with pytest.raises(PermissionDeniedError):
+            service.delete_user(_mock_user(id=42), 7)
+
+        repo.delete.assert_not_called()
+
+    @pytest.mark.parametrize("method", ["update", "delete"])
+    def test_nonexistent_target_raises_not_found_before_permission_check(self, method):
+        # Order matters: 404 (doesn't exist) is decided before 403 (not yours).
+        service, repo = _make_service()
+        repo.get_by_id.side_effect = NoResultFound()
+        actor = _mock_user(id=42)
+
+        with pytest.raises(UserNotFoundError):
+            if method == "update":
+                service.update_user(actor, 999, UserUpdateRequest(username="ghost"))
+            else:
+                service.delete_user(actor, 999)
+
+        repo.update.assert_not_called()
+        repo.delete.assert_not_called()
+
+    def test_own_account_is_allowed(self):
+        service, repo = _make_service()
+        repo.get_by_id.return_value = _mock_user(id=42)
+        repo.delete.return_value = True
+
+        assert service.delete_user(_mock_user(id=42), 42) is True
+        repo.delete.assert_called_once_with(42)

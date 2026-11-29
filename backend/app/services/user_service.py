@@ -3,10 +3,16 @@ import logging
 from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.core.security import hash_password
+from app.exceptions.auth_exceptions import PermissionDeniedError
 from app.exceptions.user_exceptions import DuplicateUsernameException, UserNotFoundError
+from app.models.user import User
 from app.repositories.user_repository import UserRepository
-from app.schemas.user_dto import UserCreateRequest, UserResponse, UserUpdateRequest, UserUpdateResponse
-
+from app.schemas.user_dto import (
+    UserCreateRequest,
+    UserResponse,
+    UserUpdateRequest,
+    UserUpdateResponse,
+)
 
 logger = logging.getLogger("user_service")
 
@@ -39,7 +45,24 @@ class UserService():
             logger.warning("User not found", extra={"user id": user_id})
             raise UserNotFoundError(user_id)
 
-    def update_user(self, user_id: int, user_dto: UserUpdateRequest) -> UserUpdateResponse:
+    def _authorize_self(self, actor: User, user_id: int) -> None:
+        """Authorization rule: users may only modify their own account.
+
+        Checks existence first (404) and ownership second (403), matching the order
+        authenticate (401) -> exists (404) -> allowed (403).
+        """
+        try:
+            self.repo.get_by_id(user_id)
+        except NoResultFound:
+            logger.warning("User not found", extra={"user id": user_id, "actor id": actor.id})
+            raise UserNotFoundError(user_id)
+
+        if actor.id != user_id:
+            logger.warning("Permission denied", extra={"user id": user_id, "actor id": actor.id})
+            raise PermissionDeniedError("You can only modify your own account")
+
+    def update_user(self, actor: User, user_id: int, user_dto: UserUpdateRequest) -> UserUpdateResponse:
+        self._authorize_self(actor, user_id)
         try:
             user = self.repo.update(user_id, user_dto)
             logger.info("Updated user", extra={"user id": user.id, "username": user.username, "updated at": user.updated_at})
@@ -54,7 +77,8 @@ class UserService():
             logger.warning("Username already exists on update", extra={"error": str(e)})
             raise DuplicateUsernameException(user_dto.username)
 
-    def delete_user(self, user_id: int) -> bool:
+    def delete_user(self, actor: User, user_id: int) -> bool:
+        self._authorize_self(actor, user_id)
         try:
             deleted = self.repo.delete(user_id)
             logger.info("Deleted user", extra={"user id": user_id, "deleted": deleted})

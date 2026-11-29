@@ -10,6 +10,7 @@ import pytest
 
 from app.core.config import config
 from app.core.security import create_access_token
+from tests.auth_helpers import auth_headers
 
 ME = "/api/v1/users/me"
 USERS = "/api/v1/users"
@@ -63,7 +64,7 @@ class TestHappyPath:
 
     def test_me_still_works_after_username_change(self, test_client, user):
         token = create_access_token(user["id"])
-        test_client.put(f"{USERS}/{user['id']}", json={"username": "alice_v2"})
+        test_client.put(f"{USERS}/{user['id']}", headers=auth_headers(user['id']), json={"username": "alice_v2"})
 
         resp = test_client.get(ME, headers=_bearer(token))
 
@@ -117,7 +118,7 @@ class TestRejections:
 
     def test_user_deleted_after_token_issued(self, test_client, user):
         token = create_access_token(user["id"])
-        assert test_client.delete(f"{USERS}/{user['id']}").status_code == 204
+        assert test_client.delete(f"{USERS}/{user['id']}", headers=auth_headers(user['id'])).status_code == 204
 
         _assert_rejected(test_client.get(ME, headers=_bearer(token)))
 

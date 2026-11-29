@@ -13,6 +13,7 @@ import pytest
 
 from app.core.security import verify_password
 from app.models.user import User
+from tests.auth_helpers import auth_headers
 
 BASE = "/api/v1/users"
 PASSWORD = "correct-horse-battery"
@@ -163,50 +164,50 @@ class TestUpdateUser:
     def test_returns_200_on_success(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "dave"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "daveupdated"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "daveupdated"}
         )
         assert resp.status_code == 200
 
     def test_response_reflects_new_username(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "eve"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "eveupdated"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "eveupdated"}
         )
         assert resp.json()["username"] == "eveupdated"
 
     def test_response_preserves_id(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "frank"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "frankupdated"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "frankupdated"}
         )
         assert resp.json()["id"] == created["id"]
 
     def test_response_contains_updated_at(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "grace"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "graceupdated"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "graceupdated"}
         )
         assert "updated_at" in resp.json()
 
     def test_new_username_too_short_returns_422(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "henry"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "hi"}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "hi"}
         )
         assert resp.status_code == 422
 
     def test_new_username_too_long_returns_422(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "ivan"}).json()
         resp = test_client.put(
-            f"{BASE}/{created['id']}", json={"username": "a" * 21}
+            f"{BASE}/{created['id']}", headers=auth_headers(created['id']), json={"username": "a" * 21}
         )
         assert resp.status_code == 422
 
-    def test_nonexistent_user_returns_error(self, test_client):
-        # update_user on a nonexistent id → service crashes with a Pydantic
-        # ValidationError before the router's None-check is reached → 404.
+    def test_nonexistent_user_returns_404(self, test_client):
+        # Authenticated caller, but the target doesn't exist: 404 is checked before 403.
+        me = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "searcher"}).json()
         resp = test_client.put(
-            f"{BASE}/999999", json={"username": "ghost"}
+            f"{BASE}/999999", headers=auth_headers(me["id"]), json={"username": "ghost"}
         )
         assert resp.status_code == 404
 
@@ -219,30 +220,94 @@ class TestDeleteUser:
 
     def test_returns_204_on_success(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "julia"}).json()
-        resp = test_client.delete(f"{BASE}/{created['id']}")
+        resp = test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
         assert resp.status_code == 204
 
     def test_204_response_has_no_body(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "karen"}).json()
-        resp = test_client.delete(f"{BASE}/{created['id']}")
+        resp = test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
         assert resp.content == b""
 
     def test_returns_404_for_nonexistent_user(self, test_client):
-        resp = test_client.delete(f"{BASE}/999999")
+        me = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "searcher"}).json()
+        resp = test_client.delete(f"{BASE}/999999", headers=auth_headers(me["id"]))
         assert resp.status_code == 404
 
     def test_subsequent_get_returns_404(self, test_client):
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "leo"}).json()
-        test_client.delete(f"{BASE}/{created['id']}")
+        test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
 
         resp = test_client.get(f"{BASE}/{created['id']}")
         assert resp.status_code == 404
 
-    def test_double_delete_returns_404(self, test_client):
+    def test_double_delete_returns_401(self, test_client):
+        # After deleting their account, the user's token no longer maps to a user,
+        # so get_current_user rejects it before the delete logic runs.
         created = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "mia"}).json()
-        test_client.delete(f"{BASE}/{created['id']}")
-        resp = test_client.delete(f"{BASE}/{created['id']}")
-        assert resp.status_code == 404
+        test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
+        resp = test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
+        assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Authorization: users may only modify their own account
+# ---------------------------------------------------------------------------
+
+class TestUserAuthorization:
+
+    @pytest.fixture
+    def alice_and_bob(self, test_client) -> tuple[dict, dict]:
+        alice = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "alice"}).json()
+        bob = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "bob"}).json()
+        return alice, bob
+
+    # --- 401: not authenticated ---
+
+    def test_update_without_token_returns_401(self, test_client, alice_and_bob):
+        alice, _ = alice_and_bob
+        resp = test_client.put(f"{BASE}/{alice['id']}", json={"username": "hacked"})
+        assert resp.status_code == 401
+
+    def test_delete_without_token_returns_401(self, test_client, alice_and_bob):
+        alice, _ = alice_and_bob
+        resp = test_client.delete(f"{BASE}/{alice['id']}")
+        assert resp.status_code == 401
+
+    # --- 403: authenticated, but not your account (IDOR / BOLA) ---
+
+    def test_update_other_user_returns_403(self, test_client, alice_and_bob):
+        alice, bob = alice_and_bob
+        resp = test_client.put(
+            f"{BASE}/{alice['id']}", headers=auth_headers(bob["id"]), json={"username": "hacked"}
+        )
+        assert resp.status_code == 403
+        assert resp.json() == {"detail": "You can only modify your own account"}
+
+    def test_update_other_user_does_not_change_them(self, test_client, alice_and_bob):
+        alice, bob = alice_and_bob
+        test_client.put(
+            f"{BASE}/{alice['id']}", headers=auth_headers(bob["id"]), json={"username": "hacked"}
+        )
+        assert test_client.get(f"{BASE}/{alice['id']}").json()["username"] == "alice"
+
+    def test_delete_other_user_returns_403(self, test_client, alice_and_bob):
+        alice, bob = alice_and_bob
+        resp = test_client.delete(f"{BASE}/{alice['id']}", headers=auth_headers(bob["id"]))
+        assert resp.status_code == 403
+
+    def test_delete_other_user_does_not_delete_them(self, test_client, alice_and_bob):
+        alice, bob = alice_and_bob
+        test_client.delete(f"{BASE}/{alice['id']}", headers=auth_headers(bob["id"]))
+        assert test_client.get(f"{BASE}/{alice['id']}").status_code == 200
+
+    # --- Check order: 401 before 404, 404 before 403 ---
+
+    def test_nonexistent_user_without_token_returns_401_not_404(self, test_client):
+        assert test_client.delete(f"{BASE}/999999").status_code == 401
+
+    def test_public_endpoints_need_no_token(self, test_client, alice_and_bob):
+        alice, _ = alice_and_bob
+        assert test_client.get(f"{BASE}/{alice['id']}").status_code == 200
 
 
 # ---------------------------------------------------------------------------
