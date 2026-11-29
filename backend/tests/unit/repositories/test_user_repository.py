@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.repositories.user_repository import UserRepository
-from app.schemas.user_dto import UserCreateRequest, UserUpdateRequest
+from app.schemas.user_dto import UserUpdateRequest
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -19,8 +19,8 @@ def _repo(db_session) -> UserRepository:
     return UserRepository(db_session)
 
 
-def _create_request(username: str = "validuser") -> UserCreateRequest:
-    return UserCreateRequest(username=username)
+# Repository receives an already-hashed password from the service layer.
+FAKE_HASH = "$argon2id$v=19$fake-hash-for-tests"
 
 
 def _update_request(username: str = "updateduser") -> UserUpdateRequest:
@@ -35,60 +35,60 @@ class TestUserRepositoryCreate:
 
     def test_returns_user_object(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert user is not None
 
     def test_persisted_username_matches_request(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert user.username == "alice"
 
     def test_assigned_autoincrement_id(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert isinstance(user.id, int)
         assert user.id > 0
 
     def test_default_role_is_user(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert user.role == "user"
 
     def test_created_at_is_set(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert user.created_at is not None
 
     def test_updated_at_is_set(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("alice"))
+        user = repo.create("alice", FAKE_HASH)
         assert user.updated_at is not None
 
     def test_multiple_users_get_distinct_ids(self, db_session):
         repo = _repo(db_session)
-        u1 = repo.create(_create_request("user_one"))
-        u2 = repo.create(_create_request("user_two"))
+        u1 = repo.create("user_one", FAKE_HASH)
+        u2 = repo.create("user_two", FAKE_HASH)
         assert u1.id != u2.id
 
     def test_minimum_length_username_succeeds(self, db_session):
         # 4 chars is the pydantic minimum; the repo should store it as-is.
         repo = _repo(db_session)
-        user = repo.create(_create_request("abcd"))
+        user = repo.create("abcd", FAKE_HASH)
         assert user.username == "abcd"
 
     def test_maximum_length_username_succeeds(self, db_session):
         repo = _repo(db_session)
         username = "a" * 20
-        user = repo.create(_create_request(username))
+        user = repo.create(username, FAKE_HASH)
         assert user.username == username
 
     def test_duplicate_username_raises_integrity_error(self, db_session):
         repo = _repo(db_session)
-        repo.create(_create_request("duplicate"))
+        repo.create("duplicate", FAKE_HASH)
         db_session.flush()
 
         with pytest.raises((IntegrityError, Exception)):
-            repo.create(_create_request("duplicate"))
+            repo.create("duplicate", FAKE_HASH)
 
 
 # ---------------------------------------------------------------------------
@@ -99,7 +99,7 @@ class TestUserRepositoryGetById:
 
     def test_returns_correct_user(self, db_session):
         repo = _repo(db_session)
-        created = repo.create(_create_request("bob"))
+        created = repo.create("bob", FAKE_HASH)
         fetched = repo.get_by_id(created.id)
         assert fetched is not None
         assert fetched.id == created.id
@@ -122,9 +122,9 @@ class TestUserRepositoryGetById:
 
     def test_returns_correct_user_among_many(self, db_session):
         repo = _repo(db_session)
-        u1 = repo.create(_create_request("carol"))
-        u2 = repo.create(_create_request("dan"))
-        u3 = repo.create(_create_request("eve"))
+        u1 = repo.create("carol", FAKE_HASH)
+        u2 = repo.create("dan", FAKE_HASH)
+        u3 = repo.create("eve", FAKE_HASH)
 
         fetched = repo.get_by_id(u2.id)
         assert fetched is not None
@@ -141,14 +141,14 @@ class TestUserRepositoryUpdate:
 
     def test_update_returns_updated_user(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("frank"))
+        user = repo.create("frank", FAKE_HASH)
         updated = repo.update(user.id, _update_request("frankupdated"))
         assert updated is not None
         assert updated.username == "frankupdated"
 
     def test_update_persists_change(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("grace"))
+        user = repo.create("grace", FAKE_HASH)
         repo.update(user.id, _update_request("graceupdated"))
 
         db_session.expire(user)
@@ -157,7 +157,7 @@ class TestUserRepositoryUpdate:
 
     def test_update_preserves_id(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("henry"))
+        user = repo.create("henry", FAKE_HASH)
         original_id = user.id
         updated = repo.update(user.id, _update_request("henryupdated"))
         assert updated.id == original_id
@@ -170,7 +170,7 @@ class TestUserRepositoryUpdate:
     def test_update_only_specified_fields(self, db_session):
         # UserUpdateRequest only has username; role should remain unchanged.
         repo = _repo(db_session)
-        user = repo.create(_create_request("ivan"))
+        user = repo.create("ivan", FAKE_HASH)
         original_role = user.role
         repo.update(user.id, _update_request("ivanupdated"))
 
@@ -181,7 +181,7 @@ class TestUserRepositoryUpdate:
     def test_update_sets_updated_at(self, db_session):
         import time
         repo = _repo(db_session)
-        user = repo.create(_create_request("julia"))
+        user = repo.create("julia", FAKE_HASH)
         original_updated_at = user.updated_at
         time.sleep(0.01)
         updated = repo.update(user.id, _update_request("juliaupdated"))
@@ -196,13 +196,13 @@ class TestUserRepositoryDelete:
 
     def test_delete_existing_user_returns_true(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("kate"))
+        user = repo.create("kate", FAKE_HASH)
         result = repo.delete(user.id)
         assert result is True
 
     def test_delete_removes_user_from_db(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("leo"))
+        user = repo.create("leo", FAKE_HASH)
         user_id = user.id
         repo.delete(user_id)
 
@@ -211,8 +211,8 @@ class TestUserRepositoryDelete:
 
     def test_delete_does_not_affect_other_users(self, db_session):
         repo = _repo(db_session)
-        u1 = repo.create(_create_request("mia"))
-        u2 = repo.create(_create_request("noah"))
+        u1 = repo.create("mia", FAKE_HASH)
+        u2 = repo.create("noah", FAKE_HASH)
 
         repo.delete(u1.id)
 
@@ -220,7 +220,7 @@ class TestUserRepositoryDelete:
 
     def test_double_delete_raises_noresultfound_second_time(self, db_session):
         repo = _repo(db_session)
-        user = repo.create(_create_request("olivia"))
+        user = repo.create("olivia", FAKE_HASH)
         repo.delete(user.id)
         with (pytest.raises(NoResultFound)):
             repo.delete(user.id)

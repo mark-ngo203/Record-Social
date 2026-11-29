@@ -15,6 +15,7 @@ os.environ.setdefault("POSTGRES_PASSWORD", "test")
 os.environ.setdefault("DB_HOST", "localhost")
 os.environ.setdefault("DB_PORT", "5432")
 os.environ.setdefault("POSTGRES_DB", "test")
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-not-for-production-use")
 
 from unittest.mock import patch
 
@@ -24,6 +25,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from testcontainers.postgres import PostgresContainer
 
+from app.api.deps import get_current_user
 from app.db.database import Base, get_db
 from app.main import app
 from app.models.album import Album  # noqa: F401
@@ -102,3 +104,23 @@ def test_client(db_session):
             yield client
 
     app.dependency_overrides.clear()
+
+
+# ---------------------------------------------------------------------------
+# Auth override: skip token verification and act as a given user.
+#
+# Use for business-rule tests where *who* is asking matters but *how they
+# authenticated* doesn't. Do NOT use for tests of the auth chain itself
+# (expired/forged tokens, missing headers): the override bypasses all of it.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def login_as(test_client):
+    """Call `login_as(user)` to make every request in this test run as `user`."""
+    def _login_as(user: User) -> None:
+        app.dependency_overrides[get_current_user] = lambda: user
+
+    yield _login_as
+
+    # Never let an override leak into the next test (test_client also clears all overrides).
+    app.dependency_overrides.pop(get_current_user, None)

@@ -1,16 +1,16 @@
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.schemas.user_dto import UserCreateRequest, UserUpdateRequest
+from app.schemas.user_dto import UserUpdateRequest
 
 
 class UserRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, user_model: UserCreateRequest) -> User:
+    def create(self, username: str, password_hash: str) -> User:
 
-        db_user = User(username = user_model.username)
+        db_user = User(username=username, password_hash=password_hash)
 
         self.db.add(db_user)
         self.db.commit()
@@ -22,6 +22,9 @@ class UserRepository:
         user = self.db.query(User).filter(User.id == user_id).one()
 
         return user
+
+    def get_by_username(self, username: str) -> User | None:
+        return self.db.query(User).filter(User.username == username).one_or_none()
 
     def update(self, user_id: int, user_data: UserUpdateRequest) -> User:
         db_user = self.get_by_id(user_id)
