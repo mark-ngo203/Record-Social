@@ -1,0 +1,97 @@
+"""
+Unit tests for GroupRepository.
+
+These tests hit a real PostgreSQL database (provided by the session-scoped
+testcontainers fixture) but every test is wrapped in a transaction that is
+rolled back on teardown, so tests are fully isolated from each other.
+"""
+import datetime as dt
+
+import pytest
+from sqlalchemy.exc import NoResultFound
+
+from app.models.album import Album
+from app.models.album_vote import AlbumVote
+from app.models.candidate_pool import CandidatePool
+from app.models.group import Group
+from app.models.group_album_history import GroupAlbumHistory
+from app.models.group_user import GroupUser
+from app.models.group_user_album_history import GroupUserAlbumHistory
+from app.models.user import User
+from app.repositories.group_repository import GroupRepository
+from app.schemas.group_dto import GroupCreateRequest
+
+
+def _populated_group(db_session) -> tuple[Group, User, Album]:
+    """Create a group that has a row in every table that depends on it."""
+    user = User(username="owner", password_hash=None, email=None)
+    album = Album(
+        title="Album",
+        artist="Artist",
+        release_date=dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc),
+        cover_art="cover.png",
+    )
+    db_session.add_all([user, album])
+    db_session.flush()
+
+    group = GroupRepository(db_session).create(
+        user.id,
+        GroupCreateRequest(name="bookclub", max_members=5, album_event_duration="weekly"),
+    )
+
+    db_session.add_all([
+        GroupUser(user_id=user.id, group_id=group.id, name="owner", role="owner"),
+        CandidatePool(album_id=album.id, group_id=group.id),
+        GroupAlbumHistory(group_id=group.id, album_id=album.id, month=1, year=2024),
+    ])
+    db_session.flush()
+
+    db_session.add_all([
+        AlbumVote(
+            user_id=user.id,
+            group_id=group.id,
+            album_id=album.id,
+            candidate_group_id=group.id,
+        ),
+        GroupUserAlbumHistory(
+            user_id=user.id,
+            group_id=group.id,
+            history_group_id=group.id,
+            album_id=album.id,
+        ),
+    ])
+    db_session.commit()
+
+    return group, user, album
+
+
+class TestGroupRepositoryDelete:
+
+    def test_delete_returns_true(self, db_session):
+        group, _, _ = _populated_group(db_session)
+
+        assert GroupRepository(db_session).delete(group.id) is True
+
+    def test_delete_removes_group_and_all_dependents(self, db_session):
+        group, _, _ = _populated_group(db_session)
+
+        GroupRepository(db_session).delete(group.id)
+
+        assert db_session.query(Group).count() == 0
+        assert db_session.query(GroupUser).count() == 0
+        assert db_session.query(CandidatePool).count() == 0
+        assert db_session.query(GroupAlbumHistory).count() == 0
+        assert db_session.query(AlbumVote).count() == 0
+        assert db_session.query(GroupUserAlbumHistory).count() == 0
+
+    def test_delete_keeps_user_and_album(self, db_session):
+        group, _, _ = _populated_group(db_session)
+
+        GroupRepository(db_session).delete(group.id)
+
+        assert db_session.query(User).count() == 1
+        assert db_session.query(Album).count() == 1
+
+    def test_delete_missing_group_raises_noresultfound(self, db_session):
+        with pytest.raises(NoResultFound):
+            GroupRepository(db_session).delete(999)

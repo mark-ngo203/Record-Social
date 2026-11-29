@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING
+
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.db.database import Base
 
 if TYPE_CHECKING:
@@ -12,7 +14,7 @@ class GroupAlbumHistory(Base):
 
     __tablename__ = "group_album_history"
 
-    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id"), primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
     album_id: Mapped[int] = mapped_column(ForeignKey("albums.id"), primary_key=True)
 
     month: Mapped[int] = mapped_column()

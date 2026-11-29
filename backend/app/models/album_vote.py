@@ -1,11 +1,8 @@
-from typing import TYPE_CHECKING
-from sqlalchemy import ForeignKeyConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.db.database import Base
 
-if TYPE_CHECKING:
-    from .group_user import GroupUser
-    from .candidate_pool import CandidatePool
+from sqlalchemy import ForeignKeyConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.database import Base
 
 
 class AlbumVote(Base):
@@ -23,10 +20,12 @@ class AlbumVote(Base):
     __table_args__ = (
         ForeignKeyConstraint(
             ["user_id", "group_id"],
-            ["group_user.user_id", "group_user.group_id"]
+            ["group_user.user_id", "group_user.group_id"],
+            ondelete="CASCADE"
         ),
         ForeignKeyConstraint(
             ["candidate_group_id", "album_id"],
-            ["candidate_pool.group_id", "candidate_pool.album_id"]
+            ["candidate_pool.group_id", "candidate_pool.album_id"],
+            ondelete="CASCADE"
         )
     )

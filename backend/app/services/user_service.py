@@ -16,7 +16,7 @@ from app.schemas.user_dto import (
 
 logger = logging.getLogger("user_service")
 
-class UserService():
+class UserService:
     def __init__(self, repo: UserRepository):
         self.repo = repo
 

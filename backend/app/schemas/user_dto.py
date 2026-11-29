@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field, SecretStr
 from datetime import datetime
+
+from pydantic import BaseModel, Field, SecretStr
 
 
 class UserCreateRequest(BaseModel):
