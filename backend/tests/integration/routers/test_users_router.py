@@ -13,6 +13,7 @@ import pytest
 
 from app.core.security import verify_password
 from app.models.user import User
+from tests.factories import make_user
 from tests.auth_helpers import auth_headers
 
 BASE = "/api/v1/users"
@@ -331,3 +332,55 @@ class TestErrorResponseShape:
         first_error = resp.json()["detail"][0]
         assert "loc" in first_error
         assert "msg" in first_error
+
+
+# ---------------------------------------------------------------------------
+# Same authorization rules, written with the `login_as` override.
+#
+# Compare with TestUserAuthorization above: no tokens or headers, so each test
+# reads as just the business rule. Token handling is covered once, with real
+# tokens, in test_current_user.py and test_auth_guard.py.
+# ---------------------------------------------------------------------------
+
+class TestUserAuthorizationWithOverride:
+
+    def test_owner_can_update_self(self, test_client, db_session, login_as):
+        alice = make_user(db_session, username="alice")
+        login_as(alice)
+
+        resp = test_client.put(f"{BASE}/{alice.id}", json={"username": "alice_v2"})
+
+        assert resp.status_code == 200
+        assert resp.json()["username"] == "alice_v2"
+
+    def test_cannot_update_someone_else(self, test_client, db_session, login_as):
+        alice = make_user(db_session, username="alice")
+        bob = make_user(db_session, username="bob")
+        login_as(bob)
+
+        resp = test_client.put(f"{BASE}/{alice.id}", json={"username": "hacked"})
+
+        assert resp.status_code == 403
+
+    def test_cannot_delete_someone_else(self, test_client, db_session, login_as):
+        alice = make_user(db_session, username="alice")
+        bob = make_user(db_session, username="bob")
+        login_as(bob)
+
+        resp = test_client.delete(f"{BASE}/{alice.id}")
+
+        assert resp.status_code == 403
+
+    def test_missing_target_is_404(self, test_client, db_session, login_as):
+        login_as(make_user(db_session, username="alice"))
+
+        assert test_client.delete(f"{BASE}/999999").status_code == 404
+
+    def test_override_ignores_missing_header(self, test_client, db_session, login_as):
+        # Demonstrates Quiz 7 #1: oauth2_scheme never runs, so no header is needed.
+        # This is exactly why the override must never be used to test 401s.
+        login_as(make_user(db_session, username="alice"))
+
+        resp = test_client.get(f"{BASE}/me")
+
+        assert resp.status_code == 200
