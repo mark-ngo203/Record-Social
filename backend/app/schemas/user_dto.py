@@ -1,9 +1,12 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from datetime import datetime
 
 
 class UserCreateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=20)
+    # SecretStr masks the value as '**********' in repr/logs; read it with .get_secret_value().
+    # max_length caps how much work Argon2 can be forced to do per request.
+    password: SecretStr = Field(min_length=8, max_length=128)
 
 class UserUpdateRequest(BaseModel):
     username: str = Field(min_length=3, max_length=20)
