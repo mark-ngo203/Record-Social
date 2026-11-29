@@ -35,3 +35,22 @@ def create_access_token(user_id: int, expires_delta: dt.timedelta | None = None)
         "exp": now + expires_delta,
     }
     return jwt.encode(claims, config.JWT_SECRET_KEY, algorithm=config.JWT_ALGORITHM)
+
+
+def decode_access_token(token: str) -> int:
+    """Verify a JWT and return the user ID in its `sub` claim.
+
+    Raises jwt.InvalidTokenError if the signature is wrong, the token is expired,
+    the algorithm isn't ours, required claims are missing, or `sub` isn't an ID.
+    """
+    claims = jwt.decode(
+        token,
+        config.JWT_SECRET_KEY,
+        # Pin the algorithm: never let the token's own header (e.g. "alg": "none") choose how it's verified.
+        algorithms=[config.JWT_ALGORITHM],
+        options={"require": ["sub", "exp", "iat"]},
+    )
+    try:
+        return int(claims["sub"])
+    except (TypeError, ValueError) as e:
+        raise jwt.InvalidTokenError("Token subject is not a valid user id") from e
