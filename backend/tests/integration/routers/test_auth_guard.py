@@ -19,6 +19,7 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/auth/login"),  # can't require a token to get a token
     ("POST", "/api/v1/users/"),      # registration
     ("GET", "/api/v1/users/{user_id}"),  # public profile
+    ("GET", "/api/v1/groups/{group_id}"),  # public group info (revisit if private groups are added)
 }
 
 
@@ -48,6 +49,8 @@ def test_known_protected_routes_are_discovered():
         ("GET", "/api/v1/users/me"),
         ("PUT", "/api/v1/users/{user_id}"),
         ("DELETE", "/api/v1/users/{user_id}"),
+        ("POST", "/api/v1/groups/"),
+        ("DELETE", "/api/v1/groups/{group_id}"),
     ]:
         assert route in PROTECTED_ROUTES
 
