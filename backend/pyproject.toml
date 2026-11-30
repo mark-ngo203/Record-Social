@@ -33,3 +33,23 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "--tb=short -v"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+# Pinned explicitly so a ruff upgrade can't silently change what CI enforces.
+# E/F: pycodestyle + pyflakes, I: import order, B: bugbear, SIM: simplifications, RUF: ruff-specific.
+select = ["E", "F", "I", "B", "SIM", "RUF"]
+ignore = [
+    "E501", # long lines are left to judgement for now; `ruff format` is not enforced yet
+    "B904", # TODO: chain re-raised exceptions (`raise ... from e`) across endpoints/services, then drop this
+]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection markers are meant to be used as argument defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body", "fastapi.Header"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests"]

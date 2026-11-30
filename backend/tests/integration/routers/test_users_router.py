@@ -13,8 +13,8 @@ import pytest
 
 from app.core.security import verify_password
 from app.models.user import User
-from tests.factories import make_user
 from tests.auth_helpers import auth_headers
+from tests.factories import make_user
 
 BASE = "/api/v1/users"
 PASSWORD = "correct-horse-battery"

@@ -37,7 +37,7 @@ from app.models.group_user import GroupUser  # noqa: F401
 from app.models.group_user_album_history import GroupUserAlbumHistory  # noqa: F401
 
 # Register all models with Base.metadata before create_all is called.
-from app.models.user import User  # noqa: F401
+from app.models.user import User
 
 # ---------------------------------------------------------------------------
 # Session-scoped: one PostgreSQL container + schema for the entire test run.
@@ -99,9 +99,8 @@ def test_client(db_session):
 
     app.dependency_overrides[get_db] = _override_get_db
 
-    with patch("app.main.init_db"):
-        with TestClient(app, raise_server_exceptions=False) as client:
-            yield client
+    with patch("app.main.init_db"), TestClient(app, raise_server_exceptions=False) as client:
+        yield client
 
     app.dependency_overrides.clear()
 

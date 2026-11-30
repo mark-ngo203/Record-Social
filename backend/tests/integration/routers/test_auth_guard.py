@@ -41,7 +41,7 @@ def _fill_path_params(path: str) -> str:
 
 def test_public_routes_all_exist():
     # Catches a typo or stale entry in PUBLIC_ROUTES silently exempting nothing.
-    assert PUBLIC_ROUTES <= set(_all_api_routes())
+    assert PUBLIC_ROUTES.issubset(_all_api_routes())
 
 
 def test_known_protected_routes_are_discovered():
