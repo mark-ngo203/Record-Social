@@ -3,31 +3,28 @@ name: Claude Code Review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
+
+# A new push to the PR cancels the review still running for the previous commit.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
+    # Skip drafts; `ready_for_review` triggers the review once the PR is marked ready.
+    if: github.event.pull_request.draft == false
 
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write # needed to post the review and inline comments
       issues: read
       id-token: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 1
 
@@ -36,9 +33,37 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
 
+          # Shows Claude's full output in the job log, so failures are diagnosable.
+          # TODO: remove once the review runs reliably again; the log is visible to anyone who can see Actions.
+          show_full_output: true
+
+          # The project standards live in CLAUDE.md, which the action always loads from `main`,
+          # so a PR can't weaken the rules it's reviewed against. This prompt only covers how to review.
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request against the standards in CLAUDE.md.
+
+            How to review:
+            - Get the diff with `gh pr diff`, and read the surrounding code where you need context.
+            - Look for: correctness bugs; violations of the CLAUDE.md standards (especially layering,
+              authorization and data integrity); missing tests for new behaviour or for the
+              401/403/404 cases; and security problems.
+            - Only report issues introduced or made worse by this PR. Ignore problems in untouched code.
+            - Do not comment on formatting, import order or anything ruff already checks; CI runs it.
+            - Do not comment on personal style preferences that CLAUDE.md doesn't cover.
+            - Only report an issue if you are confident it is real. When unsure, leave it out.
+
+            How to report:
+            - Post each finding as an inline comment on the relevant line, starting with a severity:
+              **[blocker]** (bug, security hole, broken auth, data loss),
+              **[should-fix]** (standards violation, missing test),
+              **[nit]** (minor, optional). At most 3 nits.
+            - For each finding, say what's wrong, the concrete scenario where it breaks, and the fix.
+            - Then post one top-level PR comment with `gh pr comment`: a one-line summary of the PR,
+              then counts by severity. If there are no findings, say so in one line.
+
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Glob,Grep"

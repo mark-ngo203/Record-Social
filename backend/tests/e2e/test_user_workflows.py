@@ -232,7 +232,7 @@ class TestRelationshipWorkflows:
         user = db_session.query(User).filter_by(id=resp["id"]).first()
 
         group = make_group(db_session, name="test_group")
-        gu = make_group_user(db_session, user, group, name="gm_alias")
+        make_group_user(db_session, user, group, name="gm_alias")
 
         db_session.refresh(user)
         assert len(user.groups) == 1
@@ -281,7 +281,7 @@ class TestRelationshipWorkflows:
 
         album = make_album(db_session, title="History Album")
         group = make_group(db_session, name="history_group")
-        gah = make_group_album_history(db_session, group, album, month=3, year=2024)
+        make_group_album_history(db_session, group, album, month=3, year=2024)
 
         stored = (
             db_session.query(GroupAlbumHistory)

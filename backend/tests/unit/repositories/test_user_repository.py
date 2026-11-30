@@ -108,7 +108,7 @@ class TestUserRepositoryGetById:
     def test_nonexistent_id_raises_noresultfound(self, db_session):
         repo = _repo(db_session)
         with pytest.raises(NoResultFound):
-            result = repo.get_by_id(999_999)
+            repo.get_by_id(999_999)
 
     def test_zero_id_raises_noresultfound(self, db_session):
         repo = _repo(db_session)
