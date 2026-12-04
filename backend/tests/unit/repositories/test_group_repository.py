@@ -20,6 +20,7 @@ from app.models.group_user_album_history import GroupUserAlbumHistory
 from app.models.user import User
 from app.repositories.group_repository import GroupRepository
 from app.schemas.group_dto import GroupCreateRequest
+from tests.factories import make_group, make_group_user, make_user
 
 
 def _populated_group(db_session) -> tuple[Group, User, Album]:
@@ -95,3 +96,16 @@ class TestGroupRepositoryDelete:
     def test_delete_missing_group_raises_noresultfound(self, db_session):
         with pytest.raises(NoResultFound):
             GroupRepository(db_session).delete(999)
+
+
+class TestGroupUserConstraints:
+
+    def test_same_member_name_allowed_in_different_groups(self, db_session):
+        # A user keeps the same display name in every group they belong to.
+        alice = make_user(db_session, username="alice")
+        first, second = make_group(db_session), make_group(db_session)
+
+        make_group_user(db_session, alice, first, name="alice")
+        make_group_user(db_session, alice, second, name="alice")
+
+        assert db_session.query(GroupUser).filter(GroupUser.user_id == alice.id).count() == 2
