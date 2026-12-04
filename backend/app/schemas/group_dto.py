@@ -86,3 +86,11 @@ class GroupRemoveUserResponse(BaseModel):
     removed_at: datetime
 
     model_config = {"from_attributes": True}
+
+class GroupMembershipResponse(BaseModel):
+    group_id: int
+    user_id: int
+    name: str
+    role: Literal["owner", "admin", "member"]
+
+    model_config = {"from_attributes": True}
