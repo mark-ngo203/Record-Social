@@ -4,14 +4,18 @@ from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.exceptions.auth_exceptions import PermissionDeniedError
 from app.exceptions.group_exceptions import (
+    AlreadyGroupMemberError,
     DuplicateGroupNameException,
+    GroupFullError,
     GroupNotFoundError,
+    NotGroupMemberError,
 )
 from app.models.user import User
 from app.repositories.group_repository import GroupRepository
 from app.schemas.group_dto import (
     GroupCreateRequest,
     GroupCreateResponse,
+    GroupMembershipResponse,
     GroupResponse,
 )
 
@@ -70,3 +74,54 @@ class GroupService:
         except NoResultFound:
             logger.warning("Group not found for deletion", extra={"group id": group_id})
             raise GroupNotFoundError(group_id)
+
+    def join_group(self, actor: User, group_id: int) -> GroupMembershipResponse:
+        """Add the acting user to the group. The member is always the caller, never taken from the request."""
+        try:
+            # Locks the group row so concurrent joins can't both pass the capacity check.
+            group = self.repo.get_by_id_for_update(group_id)
+        except NoResultFound:
+            logger.warning("Group not found", extra={"group id": group_id, "actor id": actor.id})
+            raise GroupNotFoundError(group_id)
+
+        if self.repo.is_member(group_id, actor.id):
+            self.repo.db.rollback()  # release the row lock
+            logger.warning("User already a member of group", extra={"group id": group_id, "actor id": actor.id})
+            raise AlreadyGroupMemberError(group_id)
+
+        if self.repo.count_members(group_id) >= group.max_members:
+            self.repo.db.rollback()  # release the row lock
+            logger.warning("Group is full", extra={"group id": group_id, "actor id": actor.id, "max members": group.max_members})
+            raise GroupFullError(group_id)
+
+        role = "owner" if group.owner_id == actor.id else "member"
+        try:
+            membership = self.repo.add_member(group_id, actor.id, actor.username, role)
+        except IntegrityError as e:
+            # Backstop for the (user_id, group_id) primary key if the checks above were bypassed.
+            self.repo.db.rollback()
+            logger.warning("User already a member of group", extra={"group id": group_id, "actor id": actor.id, "error": str(e)})
+            raise AlreadyGroupMemberError(group_id)
+
+        logger.info("User joined group", extra={"group id": group_id, "user id": actor.id, "role": role})
+        return GroupMembershipResponse.model_validate(membership)
+
+    def leave_group(self, actor: User, group_id: int) -> None:
+        """Remove the acting user from the group. The owner can't leave; they delete the group instead."""
+        try:
+            group = self.repo.get_by_id(group_id)
+        except NoResultFound:
+            logger.warning("Group not found", extra={"group id": group_id, "actor id": actor.id})
+            raise GroupNotFoundError(group_id)
+
+        if group.owner_id == actor.id:
+            logger.warning("Owner attempted to leave group", extra={"group id": group_id, "actor id": actor.id})
+            raise PermissionDeniedError("The group owner cannot leave the group")
+
+        try:
+            self.repo.remove_member(group_id, actor.id)
+        except NoResultFound:
+            logger.warning("User not a member of group", extra={"group id": group_id, "actor id": actor.id})
+            raise NotGroupMemberError(group_id)
+
+        logger.info("User left group", extra={"group id": group_id, "user id": actor.id})

@@ -1,3 +1,4 @@
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.group import Group
@@ -32,6 +33,13 @@ class GroupRepository:
         group = self.db.query(Group).filter(Group.id == group_id).one()
 
         return group
+
+    def get_by_id_for_update(self, group_id: int) -> Group:
+        """Load the group and lock its row until the transaction ends.
+
+        Serializes concurrent joins, so a capacity check followed by an insert can't overshoot max_members.
+        """
+        return self.db.execute(select(Group).where(Group.id == group_id).with_for_update()).scalar_one()
 
     def update(self, group_id: int, group_data: GroupUpdateRequest) -> Group:
         db_group = self.get_by_id(group_id)
@@ -70,3 +78,38 @@ class GroupRepository:
         self.db.refresh(db_group_user)
 
         return db_group_user
+
+    def count_members(self, group_id: int) -> int:
+        return self.db.execute(
+            select(func.count()).select_from(GroupUser).where(GroupUser.group_id == group_id)
+        ).scalar_one()
+
+    def is_member(self, group_id: int, user_id: int) -> bool:
+        return self.db.get(GroupUser, {"user_id": user_id, "group_id": group_id}) is not None
+
+    def add_member(self, group_id: int, user_id: int, name: str, role: str) -> GroupUser:
+        db_group_user = GroupUser(
+            group_id = group_id,
+            user_id = user_id,
+            name = name,
+            role = role,
+        )
+
+        self.db.add(db_group_user)
+        self.db.commit()
+        self.db.refresh(db_group_user)
+
+        return db_group_user
+
+    def get_member(self, group_id: int, user_id: int) -> GroupUser:
+        return self.db.execute(
+            select(GroupUser).where(GroupUser.group_id == group_id, GroupUser.user_id == user_id)
+        ).scalar_one()
+
+    def remove_member(self, group_id: int, user_id: int) -> bool:
+        db_group_user = self.get_member(group_id, user_id)
+
+        self.db.delete(db_group_user)
+        self.db.commit()
+
+        return True

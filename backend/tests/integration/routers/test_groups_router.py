@@ -8,7 +8,9 @@ One end-to-end test at the bottom goes through real register/login/token.
 from types import SimpleNamespace
 
 from app.models.group import Group
-from tests.factories import make_group, make_user
+from app.models.group_user import GroupUser
+from tests.auth_helpers import auth_headers
+from tests.factories import make_group, make_group_user, make_user
 
 BASE = "/api/v1/groups"
 PASSWORD = "correct-horse-battery"
@@ -122,6 +124,149 @@ class TestDeleteGroup:
         resp = test_client.delete(f"{BASE}/{group.id}")
 
         assert resp.status_code == 403
+
+
+def _membership(db_session, group_id: int, user_id: int) -> GroupUser | None:
+    db_session.expire_all()
+    return db_session.get(GroupUser, {"user_id": user_id, "group_id": group_id})
+
+
+class TestJoinGroup:
+
+    def test_returns_201_and_adds_current_user(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        group = make_group(db_session)
+        login_as(bob)
+
+        resp = test_client.post(f"{BASE}/{group.id}/members")
+
+        assert resp.status_code == 201
+        assert resp.json() == {"group_id": group.id, "user_id": bob.id, "name": "bob", "role": "member"}
+        assert _membership(db_session, group.id, bob.id) is not None
+
+    def test_user_id_in_body_is_ignored(self, test_client, db_session, login_as):
+        # Mass assignment attempt: try to sign someone else up for the group.
+        bob = make_user(db_session, username="bob")
+        victim = make_user(db_session, username="victim")
+        group = make_group(db_session)
+        login_as(bob)
+
+        resp = test_client.post(f"{BASE}/{group.id}/members", json={"user_id": victim.id})
+
+        assert resp.status_code == 201
+        assert resp.json()["user_id"] == bob.id
+        assert _membership(db_session, group.id, victim.id) is None
+
+    def test_owner_joins_with_owner_role(self, test_client, db_session, login_as):
+        alice = make_user(db_session, username="alice")
+        group = make_group(db_session, owner=alice)
+        login_as(alice)
+
+        resp = test_client.post(f"{BASE}/{group.id}/members")
+
+        assert resp.status_code == 201
+        assert resp.json()["role"] == "owner"
+
+    def test_already_member_returns_409(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        group = make_group(db_session)
+        make_group_user(db_session, bob, group)
+        db_session.commit()  # persist setup: the 409 path rolls back, which would discard flushed-only rows
+        login_as(bob)
+
+        resp = test_client.post(f"{BASE}/{group.id}/members")
+
+        assert resp.status_code == 409
+        assert db_session.query(GroupUser).filter(GroupUser.group_id == group.id).count() == 1
+
+    def test_full_group_returns_409(self, test_client, db_session, login_as):
+        group = make_group(db_session, max_members=1)
+        make_group_user(db_session, make_user(db_session), group)
+        bob = make_user(db_session, username="bob")
+        db_session.commit()  # persist setup: the 409 path rolls back, which would discard flushed-only rows
+        login_as(bob)
+
+        resp = test_client.post(f"{BASE}/{group.id}/members")
+
+        assert resp.status_code == 409
+        assert resp.json() == {"detail": f"Group with id {group.id} is full"}
+        assert db_session.query(GroupUser).filter(GroupUser.group_id == group.id).count() == 1
+
+    def test_can_join_more_than_one_group(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        first, second = make_group(db_session), make_group(db_session)
+        login_as(bob)
+
+        assert test_client.post(f"{BASE}/{first.id}/members").status_code == 201
+        assert test_client.post(f"{BASE}/{second.id}/members").status_code == 201
+
+    def test_missing_group_returns_404(self, test_client, db_session, login_as):
+        login_as(make_user(db_session, username="bob"))
+
+        assert test_client.post(f"{BASE}/999999/members").status_code == 404
+
+
+class TestLeaveGroup:
+
+    def test_member_can_leave(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        group = make_group(db_session)
+        make_group_user(db_session, bob, group)
+        login_as(bob)
+
+        resp = test_client.delete(f"{BASE}/{group.id}/members/me")
+
+        assert resp.status_code == 204
+        assert _membership(db_session, group.id, bob.id) is None
+
+    def test_leaving_does_not_remove_other_members(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        carol = make_user(db_session, username="carol")
+        group = make_group(db_session)
+        make_group_user(db_session, bob, group)
+        make_group_user(db_session, carol, group)
+        login_as(bob)
+
+        test_client.delete(f"{BASE}/{group.id}/members/me")
+
+        assert _membership(db_session, group.id, carol.id) is not None
+
+    def test_owner_gets_403(self, test_client, db_session, login_as):
+        alice = make_user(db_session, username="alice")
+        group = make_group(db_session, owner=alice)
+        make_group_user(db_session, alice, group, role="owner")
+        login_as(alice)
+
+        resp = test_client.delete(f"{BASE}/{group.id}/members/me")
+
+        assert resp.status_code == 403
+        assert resp.json() == {"detail": "The group owner cannot leave the group"}
+        assert _membership(db_session, group.id, alice.id) is not None
+
+    def test_non_member_returns_404(self, test_client, db_session, login_as):
+        group = make_group(db_session)
+        login_as(make_user(db_session, username="bob"))
+
+        assert test_client.delete(f"{BASE}/{group.id}/members/me").status_code == 404
+
+    def test_missing_group_returns_404(self, test_client, db_session, login_as):
+        login_as(make_user(db_session, username="bob"))
+
+        assert test_client.delete(f"{BASE}/999999/members/me").status_code == 404
+
+
+class TestMembershipWithRealTokens:
+
+    def test_join_then_leave_with_token(self, test_client, db_session):
+        bob = make_user(db_session, username="bob")
+        group = make_group(db_session)
+        headers = auth_headers(bob.id)
+
+        assert test_client.post(f"{BASE}/{group.id}/members").status_code == 401
+        assert test_client.post(f"{BASE}/{group.id}/members", headers=headers).status_code == 201
+        assert test_client.delete(f"{BASE}/{group.id}/members/me").status_code == 401
+        assert test_client.delete(f"{BASE}/{group.id}/members/me", headers=headers).status_code == 204
+        assert _membership(db_session, group.id, bob.id) is None
 
 
 class TestGroupEndToEnd:

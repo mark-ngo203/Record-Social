@@ -8,7 +8,7 @@ rolled back on teardown, so tests are fully isolated from each other.
 import datetime as dt
 
 import pytest
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.models.album import Album
 from app.models.album_vote import AlbumVote
@@ -109,3 +109,78 @@ class TestGroupUserConstraints:
         make_group_user(db_session, alice, second, name="alice")
 
         assert db_session.query(GroupUser).filter(GroupUser.user_id == alice.id).count() == 2
+
+
+class TestGroupRepositoryMembers:
+
+    def test_add_member_inserts_row(self, db_session):
+        alice = make_user(db_session, username="alice")
+        group = make_group(db_session)
+
+        membership = GroupRepository(db_session).add_member(group.id, alice.id, "alice", "member")
+
+        assert (membership.group_id, membership.user_id, membership.name, membership.role) == (group.id, alice.id, "alice", "member")
+        assert db_session.query(GroupUser).count() == 1
+
+    def test_add_member_twice_raises_integrity_error(self, db_session):
+        alice = make_user(db_session, username="alice")
+        group = make_group(db_session)
+        repo = GroupRepository(db_session)
+        repo.add_member(group.id, alice.id, "alice", "member")
+
+        with pytest.raises(IntegrityError):
+            repo.add_member(group.id, alice.id, "alice", "member")
+
+    def test_count_members_counts_only_that_group(self, db_session):
+        group, other = make_group(db_session), make_group(db_session)
+        for _ in range(2):
+            make_group_user(db_session, make_user(db_session), group)
+        make_group_user(db_session, make_user(db_session), other)
+
+        assert GroupRepository(db_session).count_members(group.id) == 2
+
+    def test_is_member(self, db_session):
+        alice, bob = make_user(db_session), make_user(db_session)
+        group = make_group(db_session)
+        make_group_user(db_session, alice, group)
+        repo = GroupRepository(db_session)
+
+        assert repo.is_member(group.id, alice.id) is True
+        assert repo.is_member(group.id, bob.id) is False
+
+    def test_get_by_id_for_update_returns_group(self, db_session):
+        group = make_group(db_session, name="lockme")
+
+        assert GroupRepository(db_session).get_by_id_for_update(group.id).name == "lockme"
+
+    def test_get_by_id_for_update_missing_raises_noresultfound(self, db_session):
+        with pytest.raises(NoResultFound):
+            GroupRepository(db_session).get_by_id_for_update(999)
+
+    def test_remove_member_deletes_only_that_membership(self, db_session):
+        alice, bob = make_user(db_session), make_user(db_session)
+        group = make_group(db_session)
+        make_group_user(db_session, alice, group)
+        make_group_user(db_session, bob, group)
+
+        assert GroupRepository(db_session).remove_member(group.id, alice.id) is True
+
+        remaining = db_session.query(GroupUser).filter(GroupUser.group_id == group.id).all()
+        assert [m.user_id for m in remaining] == [bob.id]
+
+    def test_remove_member_keeps_user_and_group(self, db_session):
+        alice = make_user(db_session)
+        group = make_group(db_session)
+        make_group_user(db_session, alice, group)
+
+        GroupRepository(db_session).remove_member(group.id, alice.id)
+
+        assert db_session.get(User, alice.id) is not None
+        assert db_session.get(Group, group.id) is not None
+
+    def test_remove_non_member_raises_noresultfound(self, db_session):
+        alice = make_user(db_session)
+        group = make_group(db_session)
+
+        with pytest.raises(NoResultFound):
+            GroupRepository(db_session).remove_member(group.id, alice.id)
