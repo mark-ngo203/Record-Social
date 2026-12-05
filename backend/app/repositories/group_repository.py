@@ -1,3 +1,4 @@
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.group import Group
@@ -32,6 +33,17 @@ class GroupRepository:
         group = self.db.query(Group).filter(Group.id == group_id).one()
 
         return group
+
+    def list_for_member(self, user_id: int) -> list[Group]:
+        """Groups the user has a membership row for, in one query (no per-group lookups)."""
+        return list(
+            self.db.execute(
+                select(Group)
+                .join(GroupUser, GroupUser.group_id == Group.id)
+                .where(GroupUser.user_id == user_id)
+                .order_by(Group.id)
+            ).scalars()
+        )
 
     def update(self, group_id: int, group_data: GroupUpdateRequest) -> Group:
         db_group = self.get_by_id(group_id)
