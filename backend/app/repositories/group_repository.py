@@ -42,6 +42,17 @@ class GroupRepository:
         """
         return self.db.execute(select(Group).where(Group.id == group_id).with_for_update()).scalar_one()
 
+    def list_for_member(self, user_id: int) -> list[Group]:
+        """Groups the user has a membership row for, in one query (no per-group lookups)."""
+        return list(
+            self.db.execute(
+                select(Group)
+                .join(GroupUser, GroupUser.group_id == Group.id)
+                .where(GroupUser.user_id == user_id)
+                .order_by(Group.id)
+            ).scalars()
+        )
+
     def update(self, group_id: int, group_data: GroupUpdateRequest) -> Group:
         db_group = self.get_by_id(group_id)
 

@@ -369,3 +369,31 @@ class TestGroupServiceLeaveGroup:
             service.leave_group(_user(MEMBER_ID), 1)
 
         assert "User left group" in caplog.text
+
+
+class TestGroupServiceListMyGroups:
+
+    def test_returns_group_responses_for_actor(self):
+        service, repo = _make_service()
+        repo.list_for_member.return_value = [_mock_group(id=1, name="first"), _mock_group(id=2, name="second")]
+
+        result = service.list_my_groups(_user(42))
+
+        repo.list_for_member.assert_called_once_with(42)
+        assert all(isinstance(g, GroupResponse) for g in result)
+        assert [g.name for g in result] == ["first", "second"]
+
+    def test_returns_empty_list_when_no_memberships(self):
+        service, repo = _make_service()
+        repo.list_for_member.return_value = []
+
+        assert service.list_my_groups(_user(42)) == []
+
+    def test_logs_info(self, caplog):
+        service, repo = _make_service()
+        repo.list_for_member.return_value = []
+
+        with caplog.at_level(logging.INFO, logger="group_service"):
+            service.list_my_groups(_user(42))
+
+        assert "Listed groups for member" in caplog.text
