@@ -28,6 +28,13 @@ def create_group(group: GroupCreateRequest, current_user: CurrentUser, db: DbSes
         raise HTTPException(status_code=409, detail=str(e))
 
 
+# Declared before /{group_id} so "me" isn't matched as a group id.
+@router.get("/me", status_code=200)
+def list_my_groups(current_user: CurrentUser, db: DbSession) -> list[GroupResponse]:
+    service = GroupService(GroupRepository(db))
+    return service.list_my_groups(current_user)
+
+
 # Public on purpose (listed in PUBLIC_ROUTES in tests/integration/routers/test_auth_guard.py).
 @router.get("/{group_id}", status_code=200)
 def get_group(group_id: int, db: DbSession) -> GroupResponse:

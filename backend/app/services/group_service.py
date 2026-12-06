@@ -45,6 +45,12 @@ class GroupService:
             logger.warning("Group not found", extra={"group id": group_id})
             raise GroupNotFoundError(group_id)
 
+    def list_my_groups(self, actor: User) -> list[GroupResponse]:
+        """Groups the acting user is a member of. Always scoped to the caller, never to a user id from the request."""
+        groups = self.repo.list_for_member(actor.id)
+        logger.info("Listed groups for member", extra={"actor id": actor.id, "group count": len(groups)})
+        return [GroupResponse.model_validate(group) for group in groups]
+
     def _authorize_owner(self, actor: User, group_id: int) -> None:
         """Authorization rule: only the group's owner may perform this action.
 

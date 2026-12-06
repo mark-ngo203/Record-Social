@@ -8,7 +8,8 @@ One end-to-end test at the bottom goes through real register/login/token.
 from types import SimpleNamespace
 
 from app.models.group import Group
-from tests.factories import make_group, make_user
+from tests.auth_helpers import auth_headers
+from tests.factories import make_group, make_group_user, make_user
 
 BASE = "/api/v1/groups"
 PASSWORD = "correct-horse-battery"
@@ -69,6 +70,45 @@ class TestGetGroup:
 
     def test_missing_group_returns_404(self, test_client):
         assert test_client.get(f"{BASE}/999999").status_code == 404
+
+
+class TestListMyGroups:
+
+    def test_returns_only_groups_current_user_is_member_of(self, test_client, db_session, login_as):
+        bob = make_user(db_session, username="bob")
+        mine = make_group(db_session, name="bobs group")
+        other = make_group(db_session, name="other group")
+        make_group_user(db_session, bob, mine)
+        make_group_user(db_session, make_user(db_session), other)
+        login_as(bob)
+
+        resp = test_client.get(f"{BASE}/me")
+
+        assert resp.status_code == 200
+        assert [g["name"] for g in resp.json()] == ["bobs group"]
+
+    def test_returns_empty_list_when_not_a_member_of_any_group(self, test_client, db_session, login_as):
+        make_group(db_session)
+        login_as(make_user(db_session, username="bob"))
+
+        resp = test_client.get(f"{BASE}/me")
+
+        assert resp.status_code == 200
+        assert resp.json() == []
+
+    def test_does_not_shadow_get_group_by_id(self, test_client, db_session):
+        group = make_group(db_session, name="by id group")
+
+        assert test_client.get(f"{BASE}/{group.id}").json()["name"] == "by id group"
+
+    def test_with_real_token(self, test_client, db_session):
+        bob = make_user(db_session, username="bob")
+        make_group_user(db_session, bob, make_group(db_session, name="bobs group"))
+
+        assert test_client.get(f"{BASE}/me").status_code == 401
+        resp = test_client.get(f"{BASE}/me", headers=auth_headers(bob.id))
+        assert resp.status_code == 200
+        assert [g["name"] for g in resp.json()] == ["bobs group"]
 
 
 class TestDeleteGroup:
