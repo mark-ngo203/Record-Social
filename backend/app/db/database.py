@@ -5,7 +5,9 @@ from app.core.config import config
 
 engine = create_engine(
     config.DB_URL,
-    echo=True,
+    echo=config.DB_ECHO,
+    # Keep query values, such as password hashes, out of the query log and out of error messages we log.
+    hide_parameters=True,
     pool_pre_ping=True,
     # Seconds. Without it, a database host that never answers blocks requests (and GET /health) for minutes.
     connect_args={"connect_timeout": 5},

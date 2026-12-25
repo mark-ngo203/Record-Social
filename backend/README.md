@@ -162,3 +162,7 @@ The application uses structured JSON logging for better log aggregation and anal
 ### Configuring Logging
 
 Logging configuration can be customized by modifying the application's logging setup. By default, logs are output to `stdout` in JSON format for easy integration with log aggregation services.
+
+### Seeing the SQL queries
+
+SQL queries aren't logged by default. To see them while debugging, set `DB_ECHO=true` in your `.env` and restart the app. The values in each query stay hidden, because they include password hashes.
