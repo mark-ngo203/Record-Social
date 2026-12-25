@@ -62,8 +62,9 @@ jobs:
               **[should-fix]** (standards violation, missing test),
               **[nit]** (minor, optional). At most 3 nits.
             - For each finding, say what's wrong, the concrete scenario where it breaks, and the fix.
-            - Then post one top-level PR comment with `gh pr comment`: a one-line summary of the PR,
-              then counts by severity. If there are no findings, say so in one line.
+            - If you posted any findings, then post one top-level PR comment with `gh pr comment`:
+              a one-line summary of the PR, then counts by severity.
+            - If there are no findings, don't post anything on the PR. The passing check is enough.
 
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Read,Glob,Grep"
