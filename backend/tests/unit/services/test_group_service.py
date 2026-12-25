@@ -179,7 +179,7 @@ class TestGroupServiceCreateGroup:
 
         result = service.create_group(_user(42), dto)
 
-        repo.create.assert_called_once_with(42, dto)
+        repo.create.assert_called_once_with(42, "user42", dto)
         assert isinstance(result, GroupCreateResponse)
         assert result.owner_id == 42
 
@@ -263,14 +263,6 @@ class TestGroupServiceJoinGroup:
         assert result.user_id == MEMBER_ID
         assert result.group_id == 1
         assert result.role == "member"
-
-    def test_owner_joins_with_owner_role(self):
-        service, repo = _make_join_service()
-
-        result = service.join_group(_owner(), 1)
-
-        repo.add_member.assert_called_once_with(1, OWNER_ID, f"user{OWNER_ID}", "owner")
-        assert result.role == "owner"
 
     def test_locks_group_row_before_checking_capacity(self):
         service, repo = _make_join_service()

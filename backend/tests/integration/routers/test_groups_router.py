@@ -157,15 +157,26 @@ class TestJoinGroup:
         assert resp.json()["user_id"] == bob.id
         assert _membership(db_session, group.id, victim.id) is None
 
-    def test_owner_joins_with_owner_role(self, test_client, db_session, login_as):
+    def test_owner_is_already_a_member_of_created_group(self, test_client, db_session, login_as):
         alice = make_user(db_session, username="alice")
-        group = make_group(db_session, owner=alice)
         login_as(alice)
+        group_id = test_client.post(f"{BASE}/", json=_group_payload()).json()["id"]
 
-        resp = test_client.post(f"{BASE}/{group.id}/members")
+        resp = test_client.post(f"{BASE}/{group_id}/members")
 
-        assert resp.status_code == 201
-        assert resp.json()["role"] == "owner"
+        assert resp.status_code == 409
+        assert resp.json() == {"detail": f"Already a member of group with id {group_id}"}
+        assert _membership(db_session, group_id, alice.id).role == "owner"
+
+    def test_owner_counts_towards_max_members(self, test_client, db_session, login_as):
+        login_as(make_user(db_session, username="alice"))
+        group_id = test_client.post(f"{BASE}/", json=_group_payload(max_members=1)).json()["id"]
+        login_as(make_user(db_session, username="bob"))
+
+        resp = test_client.post(f"{BASE}/{group_id}/members")
+
+        assert resp.status_code == 409
+        assert resp.json() == {"detail": f"Group with id {group_id} is full"}
 
     def test_already_member_returns_409(self, test_client, db_session, login_as):
         bob = make_user(db_session, username="bob")

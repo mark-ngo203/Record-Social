@@ -28,7 +28,7 @@ class GroupService:
     def create_group(self, actor: User, group_dto: GroupCreateRequest) -> GroupCreateResponse:
         try:
             # The owner always comes from the authenticated user, never the request body (mass assignment).
-            group = self.repo.create(actor.id, group_dto)
+            group = self.repo.create(actor.id, actor.username, group_dto)
             logger.info("Created group", extra={"group id": group.id, "group name": group.name, "owner id": group.owner_id, "created at": group.created_at})
             group_response = GroupCreateResponse.model_validate(group)
 
@@ -94,16 +94,16 @@ class GroupService:
             logger.warning("Group is full", extra={"group id": group_id, "actor id": actor.id, "max members": group.max_members})
             raise GroupFullError(group_id)
 
-        role = "owner" if group.owner_id == actor.id else "member"
         try:
-            membership = self.repo.add_member(group_id, actor.id, actor.username, role)
+            # Always "member": the owner's membership is created together with the group.
+            membership = self.repo.add_member(group_id, actor.id, actor.username, "member")
         except IntegrityError as e:
             # Backstop for the (user_id, group_id) primary key if the checks above were bypassed.
             self.repo.db.rollback()
             logger.warning("User already a member of group", extra={"group id": group_id, "actor id": actor.id, "error": str(e)})
             raise AlreadyGroupMemberError(group_id)
 
-        logger.info("User joined group", extra={"group id": group_id, "user id": actor.id, "role": role})
+        logger.info("User joined group", extra={"group id": group_id, "user id": actor.id})
         return GroupMembershipResponse.model_validate(membership)
 
     def leave_group(self, actor: User, group_id: int) -> None:
