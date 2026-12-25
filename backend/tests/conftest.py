@@ -101,6 +101,19 @@ def db_session(test_engine):
 
 
 # ---------------------------------------------------------------------------
+# A session whose database refuses connections, for testing an outage.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def unreachable_db_session() -> Iterator[Session]:
+    # Port 1 is reserved and nothing listens on it, so connecting fails immediately.
+    engine = create_engine("postgresql://test:test@127.0.0.1:1/test")
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+# ---------------------------------------------------------------------------
 # FastAPI TestClient with the production DB dependency swapped out for the
 # test session.
 # ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ A backend FastAPI service for Record Social, a platform for managing and organiz
 - [Technologies & Dependencies](#technologies--dependencies)
 - [Database Migrations](#database-migrations)
 - [Running the Server](#running-the-server)
+- [Health Check](#health-check)
 - [JSON Logging Format](#json-logging-format)
 
 ## Installation
@@ -126,6 +127,17 @@ uv run -m app.main --port 8080
 # Run with auto-reload (development mode)
 uv run -m app.main --reload
 ```
+
+## Health Check
+
+`GET /health` tells a deploy whether the app is up. It needs no token.
+
+| Response | Meaning |
+|----------|---------|
+| `200` `{"status": "ok"}` | The app is running and can reach the database |
+| `503` `{"detail": "Database unavailable"}` | The app is running but can't reach the database; the cause is in the logs |
+
+Set a timeout of about 10 seconds on the caller and treat no answer as a failure. The app gives up on a new database connection after 5 seconds, but if the database freezes while a connection is already open, `/health` waits with it.
 
 ## JSON Logging Format
 

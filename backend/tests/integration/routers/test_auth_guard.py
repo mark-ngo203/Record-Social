@@ -16,6 +16,7 @@ from fastapi.routing import APIRoute
 from app.main import app
 
 PUBLIC_ROUTES = {
+    ("GET", "/health"),  # called by deploys, which have no account; only says if the app is up
     ("POST", "/api/v1/auth/login"),  # can't require a token to get a token
     ("POST", "/api/v1/users/"),      # registration
     ("GET", "/api/v1/users/{user_id}"),  # public profile
