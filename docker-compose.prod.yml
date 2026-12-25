@@ -1,0 +1,75 @@
+# Production. Separate from docker-compose.yml rather than an override, because an override can't
+# simply remove the database port or --reload that development needs. How to use it: docs/deploy.md
+name: record-social-prod
+
+services:
+  # The only service reachable from the internet. Gets and renews the HTTPS certificate by itself.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80" # redirects to HTTPS, and lets Let's Encrypt check the domain
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/caddy:/etc/caddy:ro
+      - caddy-data:/data # certificates
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # No `ports`: only reachable through Caddy. Migrations are their own deploy step, not part of startup.
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DB_HOST: db
+      DB_PORT: "5432"
+      # `uv run` would otherwise download the dev tools (pytest, ...) every time a container starts.
+      UV_NO_SYNC: "1"
+      # Trust the client address and https scheme that Caddy passes on; nothing else can reach this service.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "10", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 12s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    logging: *logging
+
+  # No `ports`: the database is not open to the internet, or even to the server itself.
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+      start_period: 30s
+      timeout: 10s
+    logging: *logging
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:
