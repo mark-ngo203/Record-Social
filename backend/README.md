@@ -6,6 +6,7 @@ A backend FastAPI service for Record Social, a platform for managing and organiz
 
 - [Installation](#installation)
 - [Technologies & Dependencies](#technologies--dependencies)
+- [Database Migrations](#database-migrations)
 - [Running the Server](#running-the-server)
 - [JSON Logging Format](#json-logging-format)
 
@@ -63,9 +64,46 @@ This project uses the following technologies and dependencies:
 - **FastAPI** (>= 0.136.0): Modern, fast web framework for building APIs with Python
 - **Uvicorn** (>= 0.46.0): ASGI web server implementation
 - **SQLAlchemy** (>= 2.0.49): Python SQL toolkit and Object-Relational Mapping (ORM)
+- **Alembic** (>= 1.20.1): Database schema migrations
 - **psycopg2** (>= 2.9.12): PostgreSQL adapter for Python
 - **python-dotenv** (>= 1.2.2): Loads environment variables from `.env` files
 - **python-json-logger** (>= 4.1.0): Structured JSON logging for Python
+
+## Database Migrations
+
+The app never creates or drops tables when it starts, so data is kept across restarts. The tables are managed by [Alembic](https://alembic.sqlalchemy.org/) migrations in `migrations/versions/`.
+
+Run these from `backend/`, with the database running and its settings in the environment or `.env`. With Docker Compose, put `docker compose run --rm backend` in front of the command.
+
+### Running migrations
+
+```bash
+uv run alembic upgrade head
+```
+
+This applies every migration the database doesn't have yet. `docker compose up` does it for you when the backend container starts. Anywhere else, run it before starting the new version of the app, including on every deploy.
+
+### Creating a migration
+
+After changing a model in `app/models/`:
+
+1. Bring your database up to date: `uv run alembic upgrade head`
+2. Generate the migration: `uv run alembic revision --autogenerate -m "add bio to users"`
+3. Read the new file in `migrations/versions/` and correct it if needed. Autogenerate sees a renamed column as a drop plus an add, which would lose its data.
+4. Apply it: `uv run alembic upgrade head`
+5. Commit it together with the model change.
+
+A new model must also be imported in `app/models/__init__.py`, or Alembic won't see it. The test suite fails if the models and migrations don't match.
+
+### Starting again with an empty database (development only)
+
+```bash
+uv run -m app.db.reset
+```
+
+This deletes **all** data and rebuilds the tables from the migrations. It asks first (`--yes` skips the question) and refuses to run unless `APP_ENV=development`. Docker Compose sets that for you; otherwise add it to your own `.env`. Never set it in production.
+
+If your database was created before migrations were added, `alembic upgrade head` fails with `relation "albums" already exists`. Run the reset once to fix it.
 
 ## Running the Server
 

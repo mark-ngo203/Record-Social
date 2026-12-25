@@ -14,6 +14,10 @@ def _require_env(name: str) -> str:
 
 
 class Config:
+    # Development-only commands (app.db.reset) refuse to run unless this is "development".
+    # Defaults to production so that forgetting to set it is the safe mistake.
+    APP_ENV = os.getenv("APP_ENV", "production")
+
     DB_URL = f"postgresql://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('POSTGRES_DB')}"
 
     # Signs and verifies JWTs. Anyone with this value can forge tokens for any user.

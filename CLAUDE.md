@@ -13,6 +13,8 @@ uv sync                    # install deps (incl. dev group)
 uv run ruff check .        # lint (rules pinned in pyproject.toml)
 uv run pytest              # full suite; needs Docker running (testcontainers starts Postgres 18)
 uv run -m app.main         # dev server on :8000
+uv run alembic upgrade head   # apply migrations; the app never touches the schema on startup
+uv run -m app.db.reset     # dev only: delete all data and rebuild the tables
 ```
 
 ## Architecture: endpoint → service → repository
@@ -47,6 +49,7 @@ Most of the risk in this app is one user acting on another user's or group's dat
 - An operation that writes several rows (e.g. create group + add owner membership) must commit **once**. Don't chain repository methods that each commit, or a failure halfway leaves partial data.
 - New foreign keys state their `ondelete` behaviour deliberately (cascade vs. restrict), and the relationship's `cascade` setting matches it.
 - Avoid N+1 queries when listing related rows (members of a group, candidates in a pool); use `selectinload`/`joinedload` or a single query.
+- A model change comes with an Alembic migration in the same PR (`uv run alembic revision --autogenerate -m "..."`, then review it). New models are imported in `app/models/__init__.py`.
 - No raw SQL built with string formatting or f-strings.
 
 ## Security and config
