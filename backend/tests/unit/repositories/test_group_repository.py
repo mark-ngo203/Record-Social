@@ -208,3 +208,27 @@ class TestGroupRepositoryMembers:
 
         with pytest.raises(NoResultFound):
             GroupRepository(db_session).remove_member(group.id, alice.id)
+
+
+class TestGroupRepositoryListForMember:
+
+    def test_returns_only_groups_user_belongs_to(self, db_session):
+        alice = make_user(db_session)
+        mine, also_mine, not_mine = make_group(db_session), make_group(db_session), make_group(db_session)
+        make_group_user(db_session, alice, mine)
+        make_group_user(db_session, alice, also_mine)
+        make_group_user(db_session, make_user(db_session), not_mine)
+
+        groups = GroupRepository(db_session).list_for_member(alice.id)
+
+        assert [g.id for g in groups] == [mine.id, also_mine.id]
+
+    def test_owning_without_membership_is_not_listed(self, db_session):
+        # Membership is defined by group_user; owner_id alone doesn't make someone a member.
+        alice = make_user(db_session)
+        make_group(db_session, owner=alice)
+
+        assert GroupRepository(db_session).list_for_member(alice.id) == []
+
+    def test_returns_empty_list_for_user_without_groups(self, db_session):
+        assert GroupRepository(db_session).list_for_member(make_user(db_session).id) == []
