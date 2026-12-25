@@ -17,26 +17,19 @@ os.environ.setdefault("DB_PORT", "5432")
 os.environ.setdefault("POSTGRES_DB", "test")
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-secret-key-not-for-production-use")
 
-from unittest.mock import patch
+from collections.abc import Iterator
 
 import pytest
+from alembic import command
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.orm import Session
 from testcontainers.postgres import PostgresContainer
 
 from app.api.deps import get_current_user
-from app.db.database import Base, get_db
+from app.db.database import get_db
+from app.db.reset import alembic_config
 from app.main import app
-from app.models.album import Album  # noqa: F401
-from app.models.album_vote import AlbumVote  # noqa: F401
-from app.models.candidate_pool import CandidatePool  # noqa: F401
-from app.models.group import Group  # noqa: F401
-from app.models.group_album_history import GroupAlbumHistory  # noqa: F401
-from app.models.group_user import GroupUser  # noqa: F401
-from app.models.group_user_album_history import GroupUserAlbumHistory  # noqa: F401
-
-# Register all models with Base.metadata before create_all is called.
 from app.models.user import User
 
 # ---------------------------------------------------------------------------
@@ -53,10 +46,30 @@ def postgres_container():
 def test_engine(postgres_container):
     url = postgres_container.get_connection_url()
     engine = create_engine(url, echo=False, pool_pre_ping=True)
-    Base.metadata.create_all(engine)
+    # Build the schema the way real databases get it, so the whole suite runs against the migrations.
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "head")
     yield engine
-    Base.metadata.drop_all(engine)
     engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# An empty database of its own, for tests that change the schema or commit for
+# real and so can't share the rolled-back transaction below.
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def empty_db_engine(test_engine) -> Iterator[Engine]:
+    admin = test_engine.execution_options(isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.execute(text("CREATE DATABASE scratch"))
+    engine = create_engine(make_url(test_engine.url).set(database="scratch"))
+
+    yield engine
+
+    engine.dispose()
+    with admin.connect() as connection:
+        connection.execute(text("DROP DATABASE scratch WITH (FORCE)"))
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +102,7 @@ def db_session(test_engine):
 
 # ---------------------------------------------------------------------------
 # FastAPI TestClient with the production DB dependency swapped out for the
-# test session and the lifespan init_db() patched to a no-op.
+# test session.
 # ---------------------------------------------------------------------------
 
 @pytest.fixture
@@ -99,7 +112,7 @@ def test_client(db_session):
 
     app.dependency_overrides[get_db] = _override_get_db
 
-    with patch("app.main.init_db"), TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, raise_server_exceptions=False) as client:
         yield client
 
     app.dependency_overrides.clear()

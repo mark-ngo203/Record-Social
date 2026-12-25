@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from pythonjsonlogger.json import JsonFormatter
 
 from app.api.v1.api import api_router
-from app.db.database import init_db
 
 # Setup logging
 logger = logging.getLogger()
@@ -23,9 +22,9 @@ logger.setLevel(logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. Startup: Run before the app starts taking requests
-    logger.info("Starting up: Initializing database...")
-    init_db()
+    # 1. Startup: Run before the app starts taking requests.
+    # The schema is managed by Alembic (`alembic upgrade head`), never created or dropped here.
+    logger.info("Starting up...")
     yield
     # 2. Shutdown: Run right before the app stops
     logger.info("Shutting down: Cleaning up resources...")
