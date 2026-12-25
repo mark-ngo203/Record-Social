@@ -5,6 +5,7 @@ from sqlalchemy import ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
+from app.models.timestamps import utc_now
 
 if TYPE_CHECKING:
     from .candidate_pool import CandidatePool
@@ -23,8 +24,8 @@ class Group(Base):
     max_members: Mapped[int] = mapped_column()
     album_event_duration: Mapped[str] = mapped_column(String(20))
 
-    created_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc))
-    updated_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc), onupdate=dt.datetime.now(dt.timezone.utc))
+    created_at: Mapped[dt.datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[dt.datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     members: Mapped[list["GroupUser"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
     candidates: Mapped[list["CandidatePool"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)

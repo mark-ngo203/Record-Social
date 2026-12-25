@@ -5,6 +5,7 @@ from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
+from app.models.timestamps import utc_now
 
 if TYPE_CHECKING:
     from .group_user import GroupUser
@@ -25,7 +26,7 @@ class User(Base):
 
     role: Mapped[str] = mapped_column(String(50), default="user")
 
-    created_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc))
-    updated_at: Mapped[dt.datetime] = mapped_column(default=dt.datetime.now(dt.timezone.utc), onupdate=dt.datetime.now(dt.timezone.utc))
+    created_at: Mapped[dt.datetime] = mapped_column(default=utc_now)
+    updated_at: Mapped[dt.datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     groups: Mapped[list["GroupUser"]] = relationship(back_populates="user", cascade="all, delete-orphan")
