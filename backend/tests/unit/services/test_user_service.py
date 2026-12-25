@@ -10,11 +10,11 @@ from unittest.mock import MagicMock
 
 import pytest
 from pydantic import SecretStr, ValidationError
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.core.security import verify_password
 from app.exceptions.auth_exceptions import PermissionDeniedError
-from app.exceptions.user_exceptions import UserNotFoundError
+from app.exceptions.user_exceptions import UserNotFoundError, UserOwnsGroupsError
 from app.schemas.user_dto import (
     UserCreateRequest,
     UserResponse,
@@ -221,6 +221,16 @@ class TestUserServiceDeleteUser:
 
         with pytest.raises(RuntimeError, match="disk full"):
             service.delete_user(_mock_user(id=1), 1)
+
+    def test_integrity_error_rolls_back_and_raises_owns_groups(self):
+        service, repo = _make_service()
+        repo.delete.side_effect = IntegrityError("DELETE", {}, Exception("foreign key violation"))
+
+        with pytest.raises(UserOwnsGroupsError) as exc:
+            service.delete_user(_mock_user(id=7), 7)
+
+        assert exc.value.user_id == 7
+        repo.db.rollback.assert_called_once()
 
     @pytest.mark.parametrize("user_id,expected", [(1, True), (2, False)])
     def test_parametrized_delete_results(self, user_id, expected):

@@ -3,7 +3,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.deps import CurrentUser
 from app.db.database import get_db
 from app.exceptions.auth_exceptions import PermissionDeniedError
-from app.exceptions.user_exceptions import DuplicateUsernameException, UserNotFoundError
+from app.exceptions.user_exceptions import (
+    DuplicateUsernameException,
+    UserNotFoundError,
+    UserOwnsGroupsError,
+)
 from app.repositories.user_repository import UserRepository
 from app.schemas.user_dto import (
     UserCreateRequest,
@@ -67,3 +71,5 @@ def delete_user(user_id: int, current_user: CurrentUser, db=Depends(get_db)) -> 
         raise HTTPException(status_code=404, detail=str(e))
     except PermissionDeniedError as e:
         raise HTTPException(status_code=403, detail=str(e))
+    except UserOwnsGroupsError as e:
+        raise HTTPException(status_code=409, detail=str(e))

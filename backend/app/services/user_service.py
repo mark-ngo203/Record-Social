@@ -4,7 +4,11 @@ from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.core.security import hash_password
 from app.exceptions.auth_exceptions import PermissionDeniedError
-from app.exceptions.user_exceptions import DuplicateUsernameException, UserNotFoundError
+from app.exceptions.user_exceptions import (
+    DuplicateUsernameException,
+    UserNotFoundError,
+    UserOwnsGroupsError,
+)
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user_dto import (
@@ -86,3 +90,8 @@ class UserService:
         except NoResultFound:
             logger.warning("User not found for deletion", extra={"user id": user_id})
             raise UserNotFoundError(user_id)
+        except IntegrityError as e:
+            # groups.owner_id still points at this user. Deleting the groups too would wipe other members' data.
+            self.repo.db.rollback()
+            logger.warning("User still owns groups", extra={"user id": user_id, "error": str(e)})
+            raise UserOwnsGroupsError(user_id)
