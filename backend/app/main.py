@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from pythonjsonlogger.json import JsonFormatter
 
 from app.api.v1.api import api_router
+from app.api.v1.endpoint import health
 
 # Setup logging
 logger = logging.getLogger()
@@ -34,3 +35,6 @@ app = FastAPI(title="Record Social", lifespan=lifespan)
 
 # Add router to api endpoints
 app.include_router(api_router, prefix="/api/v1")
+
+# Outside /api/v1 so the URL that deploys call stays the same across API versions
+app.include_router(health.router, tags=["health"])
