@@ -217,6 +217,11 @@ class TestUpdateUser:
 # DELETE /api/v1/users/{user_id}  — delete
 # ---------------------------------------------------------------------------
 
+def _create_group(test_client, headers: dict[str, str]) -> dict:
+    payload = {"name": "jazz club", "max_members": 5, "album_event_duration": "weekly"}
+    return test_client.post("/api/v1/groups/", json=payload, headers=headers).json()
+
+
 class TestDeleteUser:
 
     def test_returns_204_on_success(self, test_client):
@@ -248,6 +253,37 @@ class TestDeleteUser:
         test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
         resp = test_client.delete(f"{BASE}/{created['id']}", headers=auth_headers(created['id']))
         assert resp.status_code == 401
+
+    def test_group_owner_gets_409_and_nothing_is_deleted(self, test_client):
+        alice = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "alice"}).json()
+        headers = auth_headers(alice["id"])
+        group = _create_group(test_client, headers)
+
+        resp = test_client.delete(f"{BASE}/{alice['id']}", headers=headers)
+
+        assert resp.status_code == 409
+        assert resp.json() == {"detail": "Delete the groups you own before deleting your account"}
+        assert test_client.get(f"{BASE}/{alice['id']}").status_code == 200
+        assert [g["id"] for g in test_client.get("/api/v1/groups/me", headers=headers).json()] == [group["id"]]
+
+    def test_owner_can_delete_account_after_deleting_groups(self, test_client):
+        alice = test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": "alice"}).json()
+        headers = auth_headers(alice["id"])
+        group = _create_group(test_client, headers)
+
+        assert test_client.delete(f"/api/v1/groups/{group['id']}", headers=headers).status_code == 204
+        assert test_client.delete(f"{BASE}/{alice['id']}", headers=headers).status_code == 204
+
+    def test_member_can_delete_account_without_affecting_group(self, test_client):
+        alice, bob = (
+            test_client.post(f"{BASE}/", json={"password": PASSWORD, "username": name}).json()
+            for name in ("alice", "bob")
+        )
+        group = _create_group(test_client, auth_headers(alice["id"]))
+        test_client.post(f"/api/v1/groups/{group['id']}/members", headers=auth_headers(bob["id"]))
+
+        assert test_client.delete(f"{BASE}/{bob['id']}", headers=auth_headers(bob["id"])).status_code == 204
+        assert test_client.get(f"/api/v1/groups/{group['id']}").status_code == 200
 
 
 # ---------------------------------------------------------------------------
