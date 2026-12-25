@@ -37,11 +37,11 @@ def _populated_group(db_session) -> tuple[Group, User, Album]:
 
     group = GroupRepository(db_session).create(
         user.id,
+        user.username,
         GroupCreateRequest(name="bookclub", max_members=5, album_event_duration="weekly"),
     )
 
     db_session.add_all([
-        GroupUser(user_id=user.id, group_id=group.id, name="owner", role="owner"),
         CandidatePool(album_id=album.id, group_id=group.id),
         GroupAlbumHistory(group_id=group.id, album_id=album.id, month=1, year=2024),
     ])
@@ -64,6 +64,30 @@ def _populated_group(db_session) -> tuple[Group, User, Album]:
     db_session.commit()
 
     return group, user, album
+
+
+class TestGroupRepositoryCreate:
+
+    def test_adds_owner_as_member(self, db_session):
+        alice = make_user(db_session, username="alice")
+        dto = GroupCreateRequest(name="jazz club", max_members=5, album_event_duration="weekly")
+
+        group = GroupRepository(db_session).create(alice.id, alice.username, dto)
+
+        members = db_session.query(GroupUser).filter(GroupUser.group_id == group.id).all()
+        assert [(m.user_id, m.name, m.role) for m in members] == [(alice.id, "alice", "owner")]
+
+    def test_failed_owner_membership_leaves_no_group(self, db_session):
+        # Both rows share one commit: a membership insert that fails must not leave an ownerless group behind.
+        alice = make_user(db_session, username="alice")
+        db_session.commit()
+        dto = GroupCreateRequest(name="jazz club", max_members=5, album_event_duration="weekly")
+
+        with pytest.raises(IntegrityError):
+            GroupRepository(db_session).create(alice.id, None, dto)  # name is NOT NULL
+        db_session.rollback()
+
+        assert db_session.query(Group).count() == 0
 
 
 class TestGroupRepositoryDelete:

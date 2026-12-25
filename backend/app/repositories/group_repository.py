@@ -14,13 +14,14 @@ class GroupRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def create(self, owner_id: int, group_model: GroupCreateRequest) -> Group:
-
+    def create(self, owner_id: int, owner_name: str, group_model: GroupCreateRequest) -> Group:
+        """Insert the group and its owner's membership in one commit, so neither can exist without the other."""
         db_group = Group(
             name = group_model.name,
             owner_id = owner_id,
             max_members = group_model.max_members,
             album_event_duration = group_model.album_event_duration,
+            members = [GroupUser(user_id = owner_id, name = owner_name, role = "owner")],
         )
 
         self.db.add(db_group)
