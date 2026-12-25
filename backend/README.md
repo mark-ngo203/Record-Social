@@ -103,7 +103,7 @@ uv run -m app.db.reset
 
 This deletes **all** data and rebuilds the tables from the migrations. It asks first (`--yes` skips the question) and refuses to run unless `APP_ENV=development`. Docker Compose sets that for you; otherwise add it to your own `.env`. Never set it in production.
 
-If your database was created before migrations were added, `alembic upgrade head` fails with `relation "albums" already exists`. Run the reset once to fix it.
+If your database was created before migrations were added, `alembic upgrade head` fails with `relation "users" already exists`. Run the reset once to fix it.
 
 ## Running the Server
 
