@@ -51,6 +51,8 @@ def test_known_protected_routes_are_discovered():
         ("DELETE", "/api/v1/users/{user_id}"),
         ("POST", "/api/v1/groups/"),
         ("DELETE", "/api/v1/groups/{group_id}"),
+        ("POST", "/api/v1/groups/{group_id}/members"),
+        ("DELETE", "/api/v1/groups/{group_id}/members/me"),
     ]:
         assert route in PROTECTED_ROUTES
 
