@@ -3,7 +3,13 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.core.config import config
 
-engine = create_engine(config.DB_URL, echo=True, pool_pre_ping=True)
+engine = create_engine(
+    config.DB_URL,
+    echo=config.DB_ECHO,
+    # Keep query values, such as password hashes, out of the query log and out of error messages we log.
+    hide_parameters=True,
+    pool_pre_ping=True,
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 # Create base class for models
