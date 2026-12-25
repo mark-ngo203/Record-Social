@@ -1,6 +1,8 @@
 # Record-Social
 Social Platform for album voting and listening groups.
 
+To put a version on the server, see [Deploying](docs/deploy.md).
+
 ## Commit conventions
 
 This project uses [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`.
