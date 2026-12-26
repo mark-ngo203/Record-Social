@@ -1,6 +1,6 @@
 # Record Social Backend API
 
-A backend FastAPI service for Record Social, a platform for managing and organizing social media content.
+The FastAPI service behind Record Social, where groups vote on albums and listen to them together. To run the whole app, follow the [main README](../README.md#run-the-app).
 
 ## Table of Contents
 
@@ -108,25 +108,13 @@ If your database was created before migrations were added, `alembic upgrade head
 
 ## Running the Server
 
-To start the development server, use the following command:
+With the database running, its settings in `.env` and the migrations applied, run this from `backend/`:
 
 ```bash
-uv run -m app.main
+uv run uvicorn app.main:app --reload
 ```
 
-The server will start and be available at `http://localhost:8000` by default.
-
-### Additional Server Options
-
-You can also pass additional arguments to the server:
-
-```bash
-# Run on a specific port
-uv run -m app.main --port 8080
-
-# Run with auto-reload (development mode)
-uv run -m app.main --reload
-```
+The server is then at `http://localhost:8000`, and `--reload` restarts it when you save a change. To use another port, add `--port 8080`.
 
 ## Health Check
 
