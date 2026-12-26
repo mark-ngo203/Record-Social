@@ -1,0 +1,10 @@
+{
+	# HTTP/3 needs UDP port 443, which we don't open.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$DOMAIN} {
+	reverse_proxy backend:8000
+}

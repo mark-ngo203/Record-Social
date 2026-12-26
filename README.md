@@ -182,6 +182,8 @@ A request goes from endpoint to service to repository, and each layer has one jo
 | `address already in use` or `port is already allocated` | Something else uses port 8000 or 5432, often a PostgreSQL installed on your computer. Stop it and try again |
 | `relation "users" already exists` | Your database is older than the migrations. Run the reset command above once, which **deletes all data** |
 
+To put a version on the server, see [Deploying](docs/deploy.md).
+
 ## Commit conventions
 
 This project uses [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`.
