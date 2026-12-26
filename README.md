@@ -166,7 +166,10 @@ backend/
     db/                Database connection and the reset command
   migrations/          Alembic migrations
   tests/               Unit, integration and end-to-end tests
+deploy/                Server settings: Caddy (HTTPS) and an example .env
+docs/deploy.md         How to deploy, roll back and restore a backup
 docker-compose.yml     The app and its database, for development
+docker-compose.prod.yml   The same for the server, plus Caddy
 ```
 
 A request goes from endpoint to service to repository, and each layer has one job. [CLAUDE.md](CLAUDE.md) has the full coding standards, and [backend/README.md](backend/README.md) covers migrations, the health check and logging.
@@ -182,7 +185,9 @@ A request goes from endpoint to service to repository, and each layer has one jo
 | `address already in use` or `port is already allocated` | Something else uses port 8000 or 5432, often a PostgreSQL installed on your computer. Stop it and try again |
 | `relation "users" already exists` | Your database is older than the migrations. Run the reset command above once, which **deletes all data** |
 
-To put a version on the server, see [Deploying](docs/deploy.md).
+## Deploy
+
+Everything above is for your own computer. To put a version on the server, see [Deploying](docs/deploy.md). The server uses its own files: `docker-compose.prod.yml`, which adds HTTPS and keeps the database off the internet, and `deploy/env.example` for its settings.
 
 ## Commit conventions
 
