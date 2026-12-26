@@ -12,7 +12,7 @@ Run from `backend/`:
 uv sync                    # install deps (incl. dev group)
 uv run ruff check .        # lint (rules pinned in pyproject.toml)
 uv run pytest              # full suite; needs Docker running (testcontainers starts Postgres 18)
-uv run -m app.main         # dev server on :8000
+uv run uvicorn app.main:app --reload   # dev server on :8000
 uv run alembic upgrade head   # apply migrations; the app never touches the schema on startup
 uv run -m app.db.reset     # dev only: delete all data and rebuild the tables
 ```
