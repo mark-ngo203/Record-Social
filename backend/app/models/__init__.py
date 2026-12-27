@@ -10,6 +10,7 @@ from .group import Group
 from .group_album_history import GroupAlbumHistory
 from .group_user import GroupUser
 from .group_user_album_history import GroupUserAlbumHistory
+from .revoked_token import RevokedToken
 from .user import User
 
 __all__ = [
@@ -20,5 +21,6 @@ __all__ = [
     "GroupAlbumHistory",
     "GroupUser",
     "GroupUserAlbumHistory",
+    "RevokedToken",
     "User",
 ]

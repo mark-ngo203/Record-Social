@@ -47,6 +47,7 @@ def test_public_routes_all_exist():
 
 def test_known_protected_routes_are_discovered():
     for route in [
+        ("POST", "/api/v1/auth/logout"),
         ("GET", "/api/v1/users/me"),
         ("PUT", "/api/v1/users/{user_id}"),
         ("DELETE", "/api/v1/users/{user_id}"),

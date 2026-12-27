@@ -1,13 +1,14 @@
 """
 Unit tests for AuthService. The repository is mocked, so no database is needed.
 """
+import datetime as dt
 from unittest.mock import MagicMock, patch
 
 import jwt
 import pytest
 
 from app.core.config import config
-from app.core.security import DUMMY_PASSWORD_HASH, hash_password
+from app.core.security import DUMMY_PASSWORD_HASH, AccessTokenClaims, hash_password
 from app.exceptions.auth_exceptions import InvalidCredentialsError
 from app.schemas.auth_dto import Token
 from app.services.auth_service import AuthService
@@ -26,7 +27,7 @@ def _mock_user(id: int = 7, password_hash: str | None = STORED_HASH) -> MagicMoc
 def _make_service(user: MagicMock | None) -> tuple[AuthService, MagicMock]:
     repo = MagicMock()
     repo.get_by_username.return_value = user
-    return AuthService(repo), repo
+    return AuthService(repo, MagicMock()), repo
 
 
 class TestAuthenticate:
@@ -95,3 +96,14 @@ class TestLogin:
 
         with pytest.raises(InvalidCredentialsError):
             service.login("ghost", PASSWORD)
+
+
+class TestLogout:
+    def test_revokes_the_token_until_it_expires(self):
+        revoked_token_repo = MagicMock()
+        service = AuthService(MagicMock(), revoked_token_repo)
+        expires_at = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
+
+        service.logout(AccessTokenClaims(user_id=7, jti="a" * 32, expires_at=expires_at))
+
+        revoked_token_repo.create.assert_called_once_with("a" * 32, expires_at)

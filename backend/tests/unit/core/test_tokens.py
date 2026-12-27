@@ -4,7 +4,7 @@ import jwt
 import pytest
 
 from app.core.config import config
-from app.core.security import create_access_token
+from app.core.security import create_access_token, decode_access_token
 
 
 def _decode(token: str, key: str = config.JWT_SECRET_KEY) -> dict:
@@ -32,7 +32,11 @@ class TestCreateAccessToken:
         assert claims["exp"] - claims["iat"] == 5 * 60
 
     def test_contains_only_minimal_claims(self):
-        assert set(_decode(create_access_token(42))) == {"sub", "iat", "exp"}
+        assert set(_decode(create_access_token(42))) == {"sub", "iat", "exp", "jti"}
+
+    def test_each_token_has_its_own_jti(self):
+        # Same user, same second: still two separate logins.
+        assert _decode(create_access_token(42))["jti"] != _decode(create_access_token(42))["jti"]
 
     def test_rejected_when_verified_with_wrong_secret(self):
         with pytest.raises(jwt.InvalidSignatureError):
@@ -50,3 +54,15 @@ class TestCreateAccessToken:
 
         with pytest.raises(jwt.ExpiredSignatureError):
             _decode(token)
+
+
+class TestDecodeAccessToken:
+    def test_returns_the_claims_of_the_token(self):
+        token = create_access_token(42)
+        raw = _decode(token)
+
+        claims = decode_access_token(token)
+
+        assert claims.user_id == 42
+        assert claims.jti == raw["jti"]
+        assert claims.expires_at == dt.datetime.fromtimestamp(raw["exp"], tz=dt.timezone.utc)
