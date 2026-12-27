@@ -20,7 +20,7 @@ class AlbumVote(Base):
         ForeignKeyConstraint(
             ["user_id", "group_id"], ["group_user.user_id", "group_user.group_id"], ondelete="CASCADE"
         ),
-        # The album must be in this round's pool. No ondelete: an album with votes can't be removed from the pool,
-        # while deleting the round removes both. RESTRICT would also block deleting the round.
+        # The album must be in this round's pool. No ondelete: an album with votes can't be removed from the pool.
+        # Postgres checks this after the cascades have run, so deleting the round can still remove both.
         ForeignKeyConstraint(["round_id", "album_id"], ["candidate_pool.round_id", "candidate_pool.album_id"]),
     )
