@@ -1,4 +1,3 @@
-
 from sqlalchemy import ForeignKeyConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -9,23 +8,19 @@ class AlbumVote(Base):
 
     __tablename__ = "album_votes"
 
-    # Composite primary key (Can be cached in future updates)
+    # The primary key allows one vote per user per round.
+    round_id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(primary_key=True)
-    group_id: Mapped[int] = mapped_column(primary_key=True)
-    album_id: Mapped[int] = mapped_column(primary_key=True)
-    candidate_group_id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column()
+    album_id: Mapped[int] = mapped_column()
 
-
-    # Args to enforce composite foreign key
     __table_args__ = (
+        # Together these allow only members of the round's own group, and remove the vote when the member leaves.
+        ForeignKeyConstraint(["round_id", "group_id"], ["rounds.id", "rounds.group_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(
-            ["user_id", "group_id"],
-            ["group_user.user_id", "group_user.group_id"],
-            ondelete="CASCADE"
+            ["user_id", "group_id"], ["group_user.user_id", "group_user.group_id"], ondelete="CASCADE"
         ),
-        ForeignKeyConstraint(
-            ["candidate_group_id", "album_id"],
-            ["candidate_pool.group_id", "candidate_pool.album_id"],
-            ondelete="CASCADE"
-        )
+        # The album must be in this round's pool. No ondelete: an album with votes can't be removed from the pool,
+        # while deleting the round removes both. RESTRICT would also block deleting the round.
+        ForeignKeyConstraint(["round_id", "album_id"], ["candidate_pool.round_id", "candidate_pool.album_id"]),
     )

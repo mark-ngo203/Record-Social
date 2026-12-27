@@ -263,31 +263,3 @@ class TestRelationshipWorkflows:
             db_session.query(GroupUser).filter_by(user_id=uid).all()
         )
         assert leftover == []
-
-    def test_candidate_pool_references_album_and_group(self, db_session):
-        from tests.factories import make_album, make_candidate_pool, make_group
-
-        album = make_album(db_session, title="Pool Album")
-        group = make_group(db_session, name="pool_group")
-        cp = make_candidate_pool(db_session, album, group)
-
-        db_session.refresh(cp)
-        assert cp.album_id == album.id
-        assert cp.group_id == group.id
-
-    def test_group_album_history_composite_key(self, db_session):
-        from app.models.group_album_history import GroupAlbumHistory
-        from tests.factories import make_album, make_group, make_group_album_history
-
-        album = make_album(db_session, title="History Album")
-        group = make_group(db_session, name="history_group")
-        make_group_album_history(db_session, group, album, month=3, year=2024)
-
-        stored = (
-            db_session.query(GroupAlbumHistory)
-            .filter_by(group_id=group.id, album_id=album.id)
-            .first()
-        )
-        assert stored is not None
-        assert stored.month == 3
-        assert stored.year == 2024

@@ -1,16 +1,15 @@
 import datetime as dt
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 from app.models.timestamps import utc_now
 
 if TYPE_CHECKING:
-    from .candidate_pool import CandidatePool
-    from .group_album_history import GroupAlbumHistory
     from .group_user import GroupUser
+    from .round import Round
 
 class Group(Base):
 
@@ -23,10 +22,13 @@ class Group(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     max_members: Mapped[int] = mapped_column()
     album_event_duration: Mapped[str] = mapped_column(String(20))
+    # How many days a round takes nominations before voting starts.
+    nominating_days: Mapped[int] = mapped_column(server_default=text("3"))
 
     created_at: Mapped[dt.datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[dt.datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     members: Mapped[list["GroupUser"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
-    candidates: Mapped[list["CandidatePool"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
-    history: Mapped[list["GroupAlbumHistory"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
+    rounds: Mapped[list["Round"]] = relationship(back_populates="group", cascade="all, delete-orphan", passive_deletes=True)
+
+    __table_args__ = (CheckConstraint("nominating_days >= 1", name="ck_groups_nominating_days"),)

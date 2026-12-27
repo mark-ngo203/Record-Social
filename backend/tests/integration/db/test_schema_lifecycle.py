@@ -12,9 +12,9 @@ from app.models import Group, User
 from tests.factories import make_group, make_user
 
 
-def _migrate(engine: Engine) -> None:
+def _migrate(engine: Engine, revision: str = "head") -> None:
     with engine.begin() as connection:
-        command.upgrade(alembic_config(connection), "head")
+        command.upgrade(alembic_config(connection), revision)
 
 
 def test_users_and_groups_survive_app_restarts(empty_db_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -60,6 +60,28 @@ def test_downgrade_to_base_then_upgrade_again(empty_db_engine: Engine) -> None:
 
     _migrate(empty_db_engine)
     assert "users" in inspect(empty_db_engine).get_table_names()
+
+
+def test_storing_rounds_keeps_users_groups_and_memberships(empty_db_engine: Engine) -> None:
+    _migrate(empty_db_engine, "0002")
+    # Plain SQL, because the models already describe the newer tables.
+    with empty_db_engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO users (id, username, role, created_at, updated_at) VALUES (1, 'alice', 'user', now(), now())"
+        ))
+        connection.execute(text(
+            "INSERT INTO groups (id, name, owner_id, max_members, album_event_duration, created_at, updated_at) "
+            "VALUES (1, 'jazz club', 1, 5, 'weekly', now(), now())"
+        ))
+        connection.execute(text("INSERT INTO group_user (user_id, group_id, name, role) VALUES (1, 1, 'alice', 'owner')"))
+
+    _migrate(empty_db_engine)
+
+    with Session(empty_db_engine) as db:
+        group = db.scalars(select(Group)).one()
+        assert (group.name, group.nominating_days) == ("jazz club", 3)
+        assert [(m.user_id, m.role) for m in group.members] == [(1, "owner")]
+        assert group.rounds == []
 
 
 def test_reset_empties_and_rebuilds_the_database(empty_db_engine: Engine) -> None:
