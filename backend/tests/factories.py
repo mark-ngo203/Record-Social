@@ -10,10 +10,13 @@ import datetime as dt
 from sqlalchemy.orm import Session
 
 from app.models.album import Album
+from app.models.album_vote import AlbumVote
+from app.models.candidate_nominator import CandidateNominator
 from app.models.candidate_pool import CandidatePool
 from app.models.group import Group
-from app.models.group_album_history import GroupAlbumHistory
 from app.models.group_user import GroupUser
+from app.models.round import Round
+from app.models.timestamps import utc_now
 from app.models.user import User
 
 _user_counter = 0
@@ -110,33 +113,69 @@ def make_group_user(
     return gu
 
 
+def make_round(
+    db: Session,
+    group: Group,
+    *,
+    voting: bool = False,
+) -> Round:
+    """An open round: in its nominating period, or in its voting period with `voting=True`."""
+    now = utc_now()
+    opened_at = now - dt.timedelta(days=4) if voting else now
+    round_ = Round(
+        group_id=group.id,
+        opened_at=opened_at,
+        voting_starts_at=opened_at + dt.timedelta(days=3),
+    )
+    db.add(round_)
+    db.flush()
+    db.refresh(round_)
+    return round_
+
+
 def make_candidate_pool(
     db: Session,
+    round_: Round,
     album: Album,
-    group: Group,
 ) -> CandidatePool:
-    cp = CandidatePool(album_id=album.id, group_id=group.id)
+    cp = CandidatePool(round_id=round_.id, album_id=album.id)
     db.add(cp)
     db.flush()
     db.refresh(cp)
     return cp
 
 
-def make_group_album_history(
+def make_nominator(
     db: Session,
-    group: Group,
+    round_: Round,
     album: Album,
-    *,
-    month: int = 1,
-    year: int = 2024,
-) -> GroupAlbumHistory:
-    gah = GroupAlbumHistory(
-        group_id=group.id,
-        album_id=album.id,
-        month=month,
-        year=year,
+    user: User,
+) -> CandidateNominator:
+    nominator = CandidateNominator(
+        round_id=round_.id, album_id=album.id, user_id=user.id, group_id=round_.group_id
     )
-    db.add(gah)
+    db.add(nominator)
     db.flush()
-    db.refresh(gah)
-    return gah
+    db.refresh(nominator)
+    return nominator
+
+
+def make_vote(
+    db: Session,
+    round_: Round,
+    album: Album,
+    user: User,
+) -> AlbumVote:
+    vote = AlbumVote(round_id=round_.id, album_id=album.id, user_id=user.id, group_id=round_.group_id)
+    db.add(vote)
+    db.flush()
+    db.refresh(vote)
+    return vote
+
+
+def close_round(db: Session, round_: Round, winner: Album) -> Round:
+    round_.closed_at = utc_now()
+    round_.winning_album_id = winner.id
+    db.flush()
+    db.refresh(round_)
+    return round_

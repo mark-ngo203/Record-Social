@@ -5,62 +5,47 @@ These tests hit a real PostgreSQL database (provided by the session-scoped
 testcontainers fixture) but every test is wrapped in a transaction that is
 rolled back on teardown, so tests are fully isolated from each other.
 """
-import datetime as dt
-
 import pytest
 from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from app.models.album import Album
 from app.models.album_vote import AlbumVote
+from app.models.candidate_nominator import CandidateNominator
 from app.models.candidate_pool import CandidatePool
 from app.models.group import Group
-from app.models.group_album_history import GroupAlbumHistory
 from app.models.group_user import GroupUser
-from app.models.group_user_album_history import GroupUserAlbumHistory
+from app.models.round import Round
 from app.models.user import User
 from app.repositories.group_repository import GroupRepository
 from app.schemas.group_dto import GroupCreateRequest
-from tests.factories import make_group, make_group_user, make_user
+from tests.factories import (
+    close_round,
+    make_album,
+    make_candidate_pool,
+    make_group,
+    make_group_user,
+    make_nominator,
+    make_round,
+    make_user,
+    make_vote,
+)
 
 
 def _populated_group(db_session) -> tuple[Group, User, Album]:
-    """Create a group that has a row in every table that depends on it."""
-    user = User(username="owner", password_hash=None, email=None)
-    album = Album(
-        title="Album",
-        artist="Artist",
-        release_date=dt.datetime(2020, 1, 1, tzinfo=dt.timezone.utc),
-        cover_art="cover.png",
-    )
-    db_session.add_all([user, album])
-    db_session.flush()
-
+    """Create a group that has a row in every table that depends on it, including a closed round with a winner."""
+    user = make_user(db_session, username="owner")
+    album = make_album(db_session)
     group = GroupRepository(db_session).create(
         user.id,
         user.username,
         GroupCreateRequest(name="bookclub", max_members=5, album_event_duration="weekly"),
     )
 
-    db_session.add_all([
-        CandidatePool(album_id=album.id, group_id=group.id),
-        GroupAlbumHistory(group_id=group.id, album_id=album.id, month=1, year=2024),
-    ])
-    db_session.flush()
-
-    db_session.add_all([
-        AlbumVote(
-            user_id=user.id,
-            group_id=group.id,
-            album_id=album.id,
-            candidate_group_id=group.id,
-        ),
-        GroupUserAlbumHistory(
-            user_id=user.id,
-            group_id=group.id,
-            history_group_id=group.id,
-            album_id=album.id,
-        ),
-    ])
+    round_ = make_round(db_session, group, voting=True)
+    make_candidate_pool(db_session, round_, album)
+    make_nominator(db_session, round_, album, user)
+    make_vote(db_session, round_, album, user)
+    close_round(db_session, round_, album)
     db_session.commit()
 
     return group, user, album
@@ -105,9 +90,9 @@ class TestGroupRepositoryDelete:
         assert db_session.query(Group).count() == 0
         assert db_session.query(GroupUser).count() == 0
         assert db_session.query(CandidatePool).count() == 0
-        assert db_session.query(GroupAlbumHistory).count() == 0
+        assert db_session.query(Round).count() == 0
+        assert db_session.query(CandidateNominator).count() == 0
         assert db_session.query(AlbumVote).count() == 0
-        assert db_session.query(GroupUserAlbumHistory).count() == 0
 
     def test_delete_keeps_user_and_album(self, db_session):
         group, _, _ = _populated_group(db_session)
