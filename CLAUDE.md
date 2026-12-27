@@ -45,7 +45,7 @@ Most of the risk in this app is one user acting on another user's or group's dat
 
 ## Data integrity
 
-- Uniqueness rules (one vote per user per album per pool, one membership per user per group, unique group names) are enforced by a **database unique constraint**, not only an application check, so concurrent requests can't both succeed. The service catches `IntegrityError`, calls `rollback()`, and raises a domain exception.
+- Uniqueness rules (one vote per user per round, one membership per user per group, unique group names) are enforced by a **database unique constraint**, not only an application check, so concurrent requests can't both succeed. The service catches `IntegrityError`, calls `rollback()`, and raises a domain exception.
 - An operation that writes several rows (e.g. create group + add owner membership) must commit **once**. Don't chain repository methods that each commit, or a failure halfway leaves partial data.
 - New foreign keys state their `ondelete` behaviour deliberately (cascade vs. restrict), and the relationship's `cascade` setting matches it.
 - Avoid N+1 queries when listing related rows (members of a group, candidates in a pool); use `selectinload`/`joinedload` or a single query.
