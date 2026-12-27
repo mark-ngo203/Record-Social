@@ -1,8 +1,9 @@
 import logging
 
-from app.core.security import DUMMY_PASSWORD_HASH, create_access_token, verify_password
+from app.core.security import DUMMY_PASSWORD_HASH, AccessTokenClaims, create_access_token, verify_password
 from app.exceptions.auth_exceptions import InvalidCredentialsError
 from app.models.user import User
+from app.repositories.revoked_token_repository import RevokedTokenRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth_dto import Token
 
@@ -10,8 +11,9 @@ logger = logging.getLogger("auth_service")
 
 
 class AuthService:
-    def __init__(self, repo: UserRepository):
+    def __init__(self, repo: UserRepository, revoked_token_repo: RevokedTokenRepository):
         self.repo = repo
+        self.revoked_token_repo = revoked_token_repo
 
     def authenticate(self, username: str, password: str) -> User:
         user = self.repo.get_by_username(username)
@@ -32,3 +34,8 @@ class AuthService:
         user = self.authenticate(username, password)
         logger.info("Login succeeded", extra={"user id": user.id})
         return Token(access_token=create_access_token(user.id))
+
+    def logout(self, claims: AccessTokenClaims) -> None:
+        """End the login this token belongs to. The user's other logins keep working."""
+        self.revoked_token_repo.create(claims.jti, claims.expires_at)
+        logger.info("Logout succeeded", extra={"user id": claims.user_id})

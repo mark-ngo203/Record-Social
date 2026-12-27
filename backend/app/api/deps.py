@@ -7,9 +7,10 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
-from app.core.security import decode_access_token
+from app.core.security import AccessTokenClaims, decode_access_token
 from app.db.database import get_db
 from app.models.user import User
+from app.repositories.revoked_token_repository import RevokedTokenRepository
 from app.repositories.user_repository import UserRepository
 
 # Reads "Authorization: Bearer <token>" and responds 401 by itself if the header is missing.
@@ -26,19 +27,29 @@ def _credentials_exception() -> HTTPException:
     )
 
 
-def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
-    db: Annotated[Session, Depends(get_db)],
-) -> User:
-    """Authenticate the request: verify the JWT, then load the user it names."""
+def get_token_claims(token: Annotated[str, Depends(oauth2_scheme)]) -> AccessTokenClaims:
+    """Verify the JWT itself. Not enough to authenticate a request: use CurrentUser for that."""
     try:
-        user_id = decode_access_token(token)  # signature, exp, algorithm, claims
+        return decode_access_token(token)  # signature, exp, algorithm, claims
     except jwt.InvalidTokenError:
         raise _credentials_exception() from None
 
+
+# Shorthand for endpoints that need the token as well as the user, such as logout
+TokenClaims = Annotated[AccessTokenClaims, Depends(get_token_claims)]
+
+
+def get_current_user(
+    claims: TokenClaims,
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    """Authenticate the request: verify the JWT, check it wasn't logged out, then load the user it names."""
+    if RevokedTokenRepository(db).exists(claims.jti):
+        raise _credentials_exception()
+
     try:
         # The token can outlive the account, so confirm the user still exists.
-        return UserRepository(db).get_by_id(user_id)
+        return UserRepository(db).get_by_id(claims.user_id)
     except NoResultFound:
         raise _credentials_exception() from None
 

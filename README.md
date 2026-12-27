@@ -8,7 +8,7 @@ A social platform where groups of friends vote on albums and listen to them toge
 
 | Works today | Not built yet |
 |-------------|---------------|
-| Sign up, log in, and manage your account | Suggesting albums |
+| Sign up, log in and out, and manage your account | Suggesting albums |
 | Create, join, leave and delete groups | Voting, and picking a winner |
 | See the groups you're in | A web interface |
 
@@ -85,6 +85,7 @@ All paths except `/health` start with `/api/v1`. "Token" means you must be logge
 |--------|------|--------------|--------|
 | `GET` | `/health` | Says whether the app can reach its database | Public |
 | `POST` | `/auth/login` | Log in and get a token, valid for 30 minutes by default | Public |
+| `POST` | `/auth/logout` | Log out: the token you send stops working. Your other logins stay active | Token |
 | `POST` | `/users/` | Create an account | Public |
 | `GET` | `/users/me` | Your account | Token |
 | `GET` | `/users/{user_id}` | Someone's public profile | Public |

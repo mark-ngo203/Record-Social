@@ -36,7 +36,7 @@ def _sign(claims: dict, key: str = config.JWT_SECRET_KEY, algorithm: str | None 
 
 def _claims(sub: str, **overrides) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
-    return {"sub": sub, "iat": now, "exp": now + dt.timedelta(minutes=5), **overrides}
+    return {"sub": sub, "iat": now, "exp": now + dt.timedelta(minutes=5), "jti": "a" * 32, **overrides}
 
 
 def _assert_rejected(resp, body: dict = UNAUTHORIZED_BODY):
@@ -106,7 +106,7 @@ class TestRejections:
         token = create_access_token(user["id"], expires_delta=dt.timedelta(seconds=-1))
         _assert_rejected(test_client.get(ME, headers=_bearer(token)))
 
-    @pytest.mark.parametrize("missing", ["sub", "exp", "iat"])
+    @pytest.mark.parametrize("missing", ["sub", "exp", "iat", "jti"])
     def test_missing_required_claim(self, test_client, user, missing):
         claims = _claims(str(user["id"]))
         del claims[missing]
